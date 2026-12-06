@@ -40,7 +40,7 @@ export default function CampaignDetail() {
       <Link to="/admin/campaigns" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} /> Campaigns</Link>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3"><h1 className="text-2xl font-bold tracking-tight text-slate-900">{c.name}</h1><StatusBadge status={c.status} /></div>
+          <div className="flex items-center gap-3"><h1 className="text-2xl font-semibold tracking-tight text-slate-900">{c.name}</h1><StatusBadge status={c.status} /></div>
           <p className="mt-1 text-sm text-slate-500">{c.template.name} · {c.template.category} · {c.target_department || 'All employees'} · created by {c.created_by_name}</p>
         </div>
         <div className="flex flex-wrap gap-2">

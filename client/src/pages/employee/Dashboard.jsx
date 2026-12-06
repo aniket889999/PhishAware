@@ -22,7 +22,7 @@ export default function Dashboard() {
     <>
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Hi {d.user.name.split(' ')[0]} 👋</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Hi {d.user.name.split(' ')[0]} 👋</h1>
           <p className="mt-0.5 text-sm text-slate-500">Here's how you're doing as part of Acme's human firewall.</p>
         </div>
         {d.unread > 0 && <Link to="/app/inbox" className="btn-primary"><Inbox size={16} /> {d.unread} unread email{d.unread > 1 ? 's' : ''}</Link>}
@@ -32,8 +32,8 @@ export default function Dashboard() {
         <Card title="Your risk score" subtitle="Lower is better · updated after every simulation">
           <RiskGauge score={r.score} level={r.level} />
           <div className="mt-5 grid grid-cols-2 gap-3 text-center text-xs">
-            <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{d.stats.click_rate}%</div><div className="text-slate-500">your click rate</div><div className="mt-0.5 text-[11px] text-slate-400">org avg {d.org.click_rate}%</div></div>
-            <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{d.stats.report_rate}%</div><div className="text-slate-500">your report rate</div><div className="mt-0.5 text-[11px] text-slate-400">org avg {d.org.report_rate}%</div></div>
+            <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-semibold text-slate-900">{d.stats.click_rate}%</div><div className="text-slate-500">your click rate</div><div className="mt-0.5 text-[11px] text-slate-400">org avg {d.org.click_rate}%</div></div>
+            <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-semibold text-slate-900">{d.stats.report_rate}%</div><div className="text-slate-500">your report rate</div><div className="mt-0.5 text-[11px] text-slate-400">org avg {d.org.report_rate}%</div></div>
           </div>
         </Card>
         <div className="space-y-4 lg:col-span-2">
@@ -68,13 +68,13 @@ export default function Dashboard() {
             <div className="grid grid-cols-5 gap-2">
               {d.badges.map((b) => (
                 <div key={b.id} title={`${b.name}: ${b.desc}`} className={cx('flex flex-col items-center gap-1 text-center', !b.earned && 'opacity-40 grayscale')}>
-                  <div className={cx('grid h-11 w-11 place-items-center rounded-full', b.earned ? 'bg-gradient-to-br from-amber-300 to-orange-500 text-white shadow-md shadow-orange-500/30' : 'bg-slate-100 text-slate-400')}>{b.earned ? <DynIcon name={b.icon} size={18} /> : <Lock size={16} />}</div>
+                  <div className={cx('grid h-11 w-11 place-items-center rounded-full', b.earned ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 text-slate-400')}>{b.earned ? <DynIcon name={b.icon} size={18} /> : <Lock size={16} />}</div>
                   <span className="text-[10px] font-semibold leading-tight text-slate-600">{b.name}</span>
                 </div>
               ))}
             </div>
           </Card>
-          <div className="card fade-up bg-gradient-to-br from-brand-600 to-violet-600 p-5 text-white">
+          <div className="card fade-up bg-brand-600 p-5 text-white">
             <div className="flex items-center gap-2 text-sm font-semibold text-brand-100"><Lightbulb size={16} /> Tip of the day</div>
             <p className="mt-2 text-sm leading-relaxed">{tip}</p>
           </div>

@@ -42,7 +42,7 @@ export default function Landing() {
     <Center>
       <div className="card max-w-md p-8 text-center">
         <ShieldCheck size={44} className="mx-auto text-emerald-500" />
-        <h1 className="mt-3 text-xl font-bold">Legitimate internal link</h1>
+        <h1 className="mt-3 text-xl font-semibold">Legitimate internal link</h1>
         <p className="mt-2 text-sm text-slate-500">This email was genuine. In the real world this would open <span className="font-mono">{info.display_url}</span>.</p>
         <button className="btn-ghost mt-5" onClick={() => window.close()}>Close tab</button>
       </div>
@@ -70,7 +70,7 @@ export default function Landing() {
     <Center>
       <div className="card max-w-md p-8 text-center">
         <FileWarning size={44} className="mx-auto text-amber-500" />
-        <h1 className="mt-3 text-lg font-bold">Protected View</h1>
+        <h1 className="mt-3 text-lg font-semibold">Protected View</h1>
         <p className="mt-2 text-sm text-slate-500">This document contains macros. To view the content, click <b>Enable Content</b>.</p>
         <button className="mt-5 rounded bg-amber-500 px-4 py-2 text-sm font-semibold text-white" onClick={() => { setStage('loading'); api(`/track/${token}/submit`, { method: 'POST' }).then(loadLesson); }}>Enable Content</button>
       </div>
@@ -80,13 +80,13 @@ export default function Landing() {
   const l = lesson;
   return (
     <div className="min-h-full bg-slate-50">
-      <div className="bg-gradient-to-br from-rose-600 via-rose-600 to-orange-500 px-6 pb-24 pt-8 text-white">
+      <div className="bg-rose-600 px-6 pb-24 pt-8 text-white">
         <div className="mx-auto max-w-3xl">
           <Logo dark />
           <div className="mt-10 flex items-start gap-4">
-            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/20"><ShieldAlert size={30} /></div>
+            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white/20"><ShieldAlert size={30} /></div>
             <div>
-              <h1 className="text-3xl font-extrabold tracking-tight">Oops — that was a simulated phishing email.</h1>
+              <h1 className="text-3xl font-semibold tracking-tight">Oops — that was a simulated phishing email.</h1>
               <p className="mt-2 text-rose-100">Don't worry: this was a training exercise by your security team. {l.submitted ? 'Nothing you typed was stored. ' : ''}Here's how to spot it next time — it takes 60 seconds.</p>
             </div>
           </div>
@@ -100,11 +100,11 @@ export default function Landing() {
             <div className="mt-1"><span className="text-slate-400">Subject:</span> {l.subject}</div>
             {l.display_url && <div className="mt-1"><span className="text-slate-400">Link went to:</span> <span className="rounded bg-rose-100 px-1 font-mono text-rose-700 break-all">{l.display_url}</span></div>}
           </div>
-          <h2 className="mt-6 flex items-center gap-2 font-bold text-slate-900"><Eye size={18} className="text-rose-600" /> {l.red_flags.length} red flags you could have spotted</h2>
+          <h2 className="mt-6 flex items-center gap-2 font-semibold text-slate-900"><Eye size={18} className="text-rose-600" /> {l.red_flags.length} red flags you could have spotted</h2>
           <ol className="mt-3 space-y-3">
             {l.red_flags.map((f, i) => (
               <li key={i} className="flex gap-3 rounded-xl bg-rose-50/60 p-3">
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-bold text-white">{i + 1}</span>
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-semibold text-white">{i + 1}</span>
                 <div><div className="font-semibold text-slate-900">{f.label}</div><div className="text-sm text-slate-600">{f.detail}</div></div>
               </li>
             ))}

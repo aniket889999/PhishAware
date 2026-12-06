@@ -40,7 +40,7 @@ export default function EmployeeDetail() {
       <Link to="/admin/employees" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} /> Employees</Link>
       <div className="mb-6 flex items-center gap-4">
         <Avatar name={u.name} size="h-14 w-14 text-lg" />
-        <div><h1 className="text-2xl font-bold text-slate-900">{u.name}</h1><p className="text-sm text-slate-500">{u.title} · {u.department} · {u.email}</p></div>
+        <div><h1 className="text-2xl font-semibold text-slate-900">{u.name}</h1><p className="text-sm text-slate-500">{u.title} · {u.department} · {u.email}</p></div>
         <div className="ml-auto"><RiskBadge level={r.level} score={r.score} /></div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">

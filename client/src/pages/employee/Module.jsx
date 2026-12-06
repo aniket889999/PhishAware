@@ -23,8 +23,8 @@ export default function Module() {
     <div className="mx-auto max-w-3xl">
       <Link to="/app/training" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} /> Training</Link>
       <div className="mb-6 flex items-center gap-4">
-        <div className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-lg shadow-brand-600/30"><DynIcon name={m.icon} size={26} /></div>
-        <div><h1 className="text-2xl font-bold tracking-tight text-slate-900">{m.title}</h1>
+        <div className="grid h-14 w-14 place-items-center rounded-xl bg-brand-600 text-white shadow-sm"><DynIcon name={m.icon} size={26} /></div>
+        <div><h1 className="text-2xl font-semibold tracking-tight text-slate-900">{m.title}</h1>
           <div className="mt-1 flex gap-2"><Badge tone="indigo">{m.level}</Badge><Badge><Clock size={11} /> {m.duration_min} min</Badge>{m.progress?.status === 'completed' && <Badge tone="emerald">Completed · best {m.progress.score}%</Badge>}</div></div>
       </div>
 
@@ -35,7 +35,7 @@ export default function Module() {
       {phase === 'learn' && (
         <Card>
           <div className="mb-4 flex items-center justify-between text-xs text-slate-500"><span>Section {section + 1} of {m.sections.length}</span><Progress value={((section + 1) / m.sections.length) * 100} className="ml-4 max-w-[200px]" /></div>
-          <h2 className="text-xl font-bold text-slate-900">{s.heading}</h2>
+          <h2 className="text-xl font-semibold text-slate-900">{s.heading}</h2>
           {s.body && <p className="mt-3 leading-relaxed text-slate-700">{s.body}</p>}
           {s.bullets && <ul className="mt-4 space-y-2">{s.bullets.map((b) => <li key={b} className="flex gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><CheckCircle2 size={18} className="shrink-0 text-brand-500" />{b}</li>)}</ul>}
           <div className="mt-8 flex justify-between">
@@ -51,7 +51,7 @@ export default function Module() {
           {result && (
             <div className={cx('card fade-up flex items-center gap-4 p-5', result.passed ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50')}>
               {result.passed ? <Trophy className="text-emerald-600" size={32} /> : <RotateCcw className="text-amber-600" size={32} />}
-              <div className="flex-1"><div className="text-lg font-bold text-slate-900">{result.score}% — {result.passed ? 'Module complete!' : 'Almost there'}</div><div className="text-sm text-slate-600">{result.passed ? 'Nice work. Your risk score will reflect this.' : 'You need 70% to pass. Review the explanations and try again.'}</div></div>
+              <div className="flex-1"><div className="text-lg font-semibold text-slate-900">{result.score}% — {result.passed ? 'Module complete!' : 'Almost there'}</div><div className="text-sm text-slate-600">{result.passed ? 'Nice work. Your risk score will reflect this.' : 'You need 70% to pass. Review the explanations and try again.'}</div></div>
               {!result.passed && <button className="btn-ghost" onClick={retry}>Retry</button>}
               {result.passed && <Link to="/app/training" className="btn-success">Done</Link>}
             </div>
@@ -69,7 +69,7 @@ export default function Module() {
                       <button key={j} disabled={!!result} onClick={() => setAnswers((a) => { const n = [...a]; n[i] = j; return n; })}
                         className={cx('flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition',
                           correct ? 'border-emerald-400 bg-emerald-50' : res && chosen ? 'border-rose-300 bg-rose-50' : chosen ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-100' : 'border-slate-200 hover:border-slate-300')}>
-                        <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full border text-xs font-bold', chosen ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 text-slate-500')}>{String.fromCharCode(65 + j)}</span>
+                        <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full border text-xs font-semibold', chosen ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 text-slate-500')}>{String.fromCharCode(65 + j)}</span>
                         <span className="flex-1">{o}</span>
                         {correct && <CheckCircle2 size={18} className="text-emerald-600" />}{res && chosen && !correct && <XCircle size={18} className="text-rose-500" />}
                       </button>

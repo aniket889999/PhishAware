@@ -48,7 +48,7 @@ export default function InboxPage() {
               <button key={m.id} onClick={() => setOpenId(m.id)} className={cx('flex w-full gap-3 border-b border-slate-100 px-4 py-3 text-left transition', openId === m.id ? 'bg-brand-50' : 'hover:bg-slate-50')}>
                 <div className="relative"><Avatar name={m.sender_name} size="h-9 w-9 text-xs" />{!m.read && <span className="absolute -left-1 top-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-brand-600" />}</div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2"><span className={cx('truncate text-sm', m.read ? 'text-slate-700' : 'font-bold text-slate-900')}>{m.sender_name}</span><span className="shrink-0 text-[11px] text-slate-400">{timeAgo(m.sent_at)}</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className={cx('truncate text-sm', m.read ? 'text-slate-700' : 'font-semibold text-slate-900')}>{m.sender_name}</span><span className="shrink-0 text-[11px] text-slate-400">{timeAgo(m.sent_at)}</span></div>
                   <div className={cx('truncate text-sm', m.read ? 'text-slate-600' : 'font-semibold text-slate-900')}>{m.subject}</div>
                   <div className="flex items-center gap-1 truncate text-xs text-slate-400">{m.attachment && <Paperclip size={11} />}{m.preview}</div>
                 </div>

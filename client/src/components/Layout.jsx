@@ -29,8 +29,8 @@ const NAV = {
 export function Logo({ dark }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-lg shadow-brand-600/30"><ShieldCheck size={20} /></div>
-      <div className={cx('text-lg font-extrabold tracking-tight', dark ? 'text-white' : 'text-slate-900')}>Phish<span className="text-brand-500">Aware</span></div>
+      <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white shadow-sm"><ShieldCheck size={18} /></div>
+      <div className={cx('text-xl font-semibold tracking-tight', dark ? 'text-white' : 'text-slate-900')}>Phish<span className={dark ? 'text-brand-300' : 'text-brand-600'}>Aware</span></div>
     </div>
   );
 }
@@ -42,29 +42,31 @@ export default function Layout() {
   const items = NAV[user.role];
 
   const sidebar = (
-    <aside className="flex h-full w-64 flex-col bg-slate-950 px-3 py-5 text-slate-300">
-      <div className="px-3"><Logo dark /></div>
-      <div className="mx-3 mt-4 rounded-lg bg-white/5 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-        {user.role === 'admin' ? 'Admin Console' : 'Employee Portal'}
+    <aside className="flex h-full w-[280px] flex-col border-r border-slate-200 bg-white px-4 pb-6 pt-8">
+      <div className="px-2"><Logo /></div>
+      <div className="mt-6 px-2">
+        <span className="inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+          {user.role === 'admin' ? 'Admin console' : 'Employee portal'}
+        </span>
       </div>
-      <nav className="mt-4 flex-1 space-y-0.5 overflow-y-auto">
+      <nav className="mt-5 flex-1 space-y-1 overflow-y-auto">
         {items.map((it, i) => it.section ? (
-          <div key={i} className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{it.section}</div>
+          <div key={i} className="px-3 pb-1 pt-5 text-xs font-semibold text-slate-500">{it.section}</div>
         ) : (
           <NavLink key={it.to} to={it.to} end={it.end} onClick={() => setOpen(false)}
-            className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
-              isActive ? 'bg-brand-600 text-white shadow-lg shadow-brand-900/40' : 'hover:bg-white/5 hover:text-white')}>
-            <it.icon size={18} /> {it.label}
+            className={({ isActive }) => cx('group flex items-center gap-3 rounded-md px-3 py-2 text-base font-semibold transition',
+              isActive ? 'bg-slate-50 text-slate-800' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-800')}>
+            {({ isActive }) => <><it.icon size={20} className={isActive ? 'text-slate-500' : 'text-slate-400 group-hover:text-slate-500'} /> {it.label}</>}
           </NavLink>
         ))}
       </nav>
-      <div className="mt-4 flex items-center gap-3 rounded-xl bg-white/5 p-3">
-        <Avatar name={user.name} />
+      <div className="mt-6 flex items-center gap-3 border-t border-slate-200 px-2 pt-6">
+        <Avatar name={user.name} size="h-10 w-10 text-sm" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-white">{user.name}</div>
-          <div className="truncate text-xs text-slate-400">{user.department}</div>
+          <div className="truncate text-sm font-semibold text-slate-700">{user.name}</div>
+          <div className="truncate text-sm text-slate-600">{user.department}</div>
         </div>
-        <button title="Sign out" onClick={() => { logout(); nav('/login'); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"><LogOut size={16} /></button>
+        <button title="Sign out" onClick={() => { logout(); nav('/login'); }} className="rounded-lg p-2 text-slate-400 hover:bg-slate-50 hover:text-slate-500"><LogOut size={20} /></button>
       </div>
     </aside>
   );
@@ -78,7 +80,7 @@ export default function Layout() {
           <Logo />
           <button onClick={() => setOpen(!open)} className="rounded-lg p-2 hover:bg-slate-100">{open ? <X size={20} /> : <Menu size={20} />}</button>
         </div>
-        <div className="mx-auto max-w-7xl px-5 py-8 lg:px-10"><Outlet /></div>
+        <div className="mx-auto max-w-7xl px-4 pb-12 pt-8 md:px-8"><Outlet /></div>
       </main>
     </div>
   );

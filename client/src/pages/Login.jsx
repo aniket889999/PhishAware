@@ -34,7 +34,7 @@ export default function Login() {
         <div className="absolute -bottom-40 right-0 h-[28rem] w-[28rem] rounded-full bg-violet-600/20 blur-3xl" />
         <div className="relative"><Logo dark /></div>
         <div className="relative mt-auto max-w-lg">
-          <h1 className="text-4xl font-extrabold leading-tight tracking-tight">Turn your workforce into a <span className="bg-gradient-to-r from-brand-400 to-violet-400 bg-clip-text text-transparent">human firewall.</span></h1>
+          <h1 className="text-4xl font-semibold leading-tight tracking-tight">Turn your workforce into a <span className="text-brand-300">human firewall.</span></h1>
           <p className="mt-4 text-slate-400">Run safe phishing simulations, measure human risk with machine learning, and deliver training at the exact moment it matters.</p>
           <div className="mt-10 space-y-5">
             {[[Target, 'Realistic simulations', 'Credential lures, BEC, malicious links & attachments — with legitimate decoys.'],
@@ -53,7 +53,7 @@ export default function Login() {
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-md">
           <div className="mb-8 lg:hidden"><Logo /></div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Welcome back</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h2>
           <p className="mt-1 text-sm text-slate-500">Sign in to your PhishAware workspace.</p>
           <form onSubmit={submit} className="mt-8 space-y-4">
             <div><label className="label">Work email</label><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@acme-corp.com" required /></div>

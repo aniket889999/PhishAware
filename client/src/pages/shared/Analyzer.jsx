@@ -44,10 +44,10 @@ export default function Analyzer() {
               <div className="flex items-center gap-5">
                 <div className="relative h-28 w-28 shrink-0">
                   <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#f1f5f9" strokeWidth="3.5" /><circle cx="18" cy="18" r="15.5" fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${pct * 0.974} 100`} /></svg>
-                  <div className="absolute inset-0 grid place-items-center"><div className="text-center"><div className="text-2xl font-extrabold" style={{ color }}>{pct}%</div><div className="text-[10px] uppercase tracking-wide text-slate-400">phish risk</div></div></div>
+                  <div className="absolute inset-0 grid place-items-center"><div className="text-center"><div className="text-2xl font-semibold" style={{ color }}>{pct}%</div><div className="text-[10px] uppercase tracking-wide text-slate-400">phish risk</div></div></div>
                 </div>
                 <div>
-                  <div className="inline-flex items-center gap-2 text-xl font-bold" style={{ color }}>{tone === 'emerald' ? <ShieldCheck /> : <ShieldAlert />}{res.verdict}</div>
+                  <div className="inline-flex items-center gap-2 text-xl font-semibold" style={{ color }}>{tone === 'emerald' ? <ShieldCheck /> : <ShieldAlert />}{res.verdict}</div>
                   <div className="mt-2 flex items-center gap-1 text-xs text-slate-500"><Cpu size={12} /> Engine: {res.engine === 'ml+rules' ? `TF-IDF + logistic regression (${Math.round(res.model_probability * 100)}%) blended with rules` : 'Rule-based (ML service offline)'}</div>
                 </div>
               </div>

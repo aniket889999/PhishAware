@@ -9,12 +9,12 @@ export const cx = clsx;
 
 export function PageHeader({ title, subtitle, actions, icon: Icon }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div className="flex items-center gap-3">
-        {Icon && <div className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600"><Icon size={22} /></div>}
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex items-center gap-4">
+        {Icon && <div className="grid h-12 w-12 place-items-center rounded-[10px] border border-slate-200 bg-white text-slate-700 shadow-xs"><Icon size={24} /></div>}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+          <h1 className="text-3xl font-semibold text-slate-900">{title}</h1>
+          {subtitle && <p className="mt-1 text-base text-slate-600">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -26,15 +26,15 @@ export function Card({ title, subtitle, action, className, children, pad = true 
   return (
     <div className={cx('card fade-up', className)}>
       {(title || action) && (
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-5">
           <div>
-            <h3 className="text-[15px] font-semibold text-slate-900">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
+            {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
           </div>
           {action}
         </div>
       )}
-      <div className={pad ? 'p-5' : ''}>{children}</div>
+      <div className={pad ? 'p-6' : ''}>{children}</div>
     </div>
   );
 }
@@ -46,15 +46,15 @@ const TONES = {
 
 export function Stat({ label, value, sub, icon: Icon, tone = 'indigo', delta, deltaGood }) {
   return (
-    <div className="card fade-up p-5">
+    <div className="card fade-up p-6">
       <div className="flex items-start justify-between">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
-        {Icon && <div className={cx('grid h-9 w-9 place-items-center rounded-lg', TONES[tone])}><Icon size={18} /></div>}
+        <p className="text-sm font-medium text-slate-600">{label}</p>
+        {Icon && <div className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-xs"><Icon size={20} /></div>}
       </div>
-      <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">{value}</p>
+      <p className="mt-3 text-3xl font-semibold text-slate-900">{value}</p>
       <div className="mt-1 flex items-center gap-2 text-xs">
         {delta != null && (
-          <span className={cx('rounded-full px-1.5 py-0.5 font-semibold', deltaGood ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700')}>{delta}</span>
+          <span className={cx('rounded-full px-2 py-0.5 font-medium', deltaGood ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700')}>{delta}</span>
         )}
         {sub && <span className="text-slate-500">{sub}</span>}
       </div>
@@ -67,10 +67,10 @@ export function Badge({ children, tone = 'slate', className }) {
     slate: 'bg-slate-100 text-slate-700', indigo: 'bg-brand-50 text-brand-700', emerald: 'bg-emerald-50 text-emerald-700',
     rose: 'bg-rose-50 text-rose-700', amber: 'bg-amber-50 text-amber-700', sky: 'bg-sky-50 text-sky-700', violet: 'bg-violet-50 text-violet-700',
   }[tone];
-  return <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', t, className)}>{children}</span>;
+  return <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ring-current/15', t, className)}>{children}</span>;
 }
 
-export const RISK_COLORS = { Low: '#10b981', Medium: '#f59e0b', High: '#f97316', Critical: '#e11d48', Unassessed: '#94a3b8' };
+export const RISK_COLORS = { Low: '#12b76a', Medium: '#f79009', High: '#ef6820', Critical: '#f04438', Unassessed: '#98a2b3' };
 const RISK_TONE = { Low: 'emerald', Medium: 'amber', High: 'rose', Critical: 'rose', Unassessed: 'slate' };
 
 export function RiskBadge({ level, score }) {
@@ -122,8 +122,8 @@ export function Empty({ icon: Icon = Info, title, children }) {
 export function Modal({ open, onClose, title, children, width = 'max-w-2xl' }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className={cx('card fade-up max-h-[90vh] w-full overflow-auto', width)} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className={cx('card fade-up max-h-[90vh] w-full overflow-auto shadow-xl', width)} onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4">
           <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18} /></button>
@@ -135,7 +135,7 @@ export function Modal({ open, onClose, title, children, width = 'max-w-2xl' }) {
 }
 
 export function Progress({ value, tone = 'brand', className }) {
-  const c = { brand: 'bg-brand-500', emerald: 'bg-emerald-500', rose: 'bg-rose-500', amber: 'bg-amber-500' }[tone];
+  const c = { brand: 'bg-brand-600', emerald: 'bg-emerald-500', rose: 'bg-rose-500', amber: 'bg-amber-500' }[tone];
   return (
     <div className={cx('h-2 w-full overflow-hidden rounded-full bg-slate-100', className)}>
       <div className={cx('h-full rounded-full transition-all duration-700', c)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
@@ -151,14 +151,14 @@ export function RiskGauge({ score, level, size = 180 }) {
     <div className="relative mx-auto" style={{ width: size, height: size * 0.62 }}>
       <svg viewBox="0 0 180 110" className="h-full w-full">
         <defs>
-          <linearGradient id="g" x1="0" x2="1"><stop offset="0" stopColor="#10b981" /><stop offset=".5" stopColor="#f59e0b" /><stop offset="1" stopColor="#e11d48" /></linearGradient>
+          <linearGradient id="g" x1="0" x2="1"><stop offset="0" stopColor="#12b76a" /><stop offset=".5" stopColor="#f79009" /><stop offset="1" stopColor="#f04438" /></linearGradient>
         </defs>
         <path d="M20 95 A70 70 0 0 1 160 95" fill="none" stroke="#f1f5f9" strokeWidth="14" strokeLinecap="round" />
         <path d="M20 95 A70 70 0 0 1 160 95" fill="none" stroke="url(#g)" strokeWidth="14" strokeLinecap="round"
           strokeDasharray={`${c * pct} ${c}`} style={{ transition: 'stroke-dasharray 1s ease' }} />
       </svg>
       <div className="absolute inset-x-0 bottom-0 text-center">
-        <div className="text-4xl font-extrabold tracking-tight" style={{ color }}>{level === 'Unassessed' ? '—' : score}</div>
+        <div className="text-4xl font-semibold" style={{ color }}>{level === 'Unassessed' ? '—' : score}</div>
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{level} risk</div>
       </div>
     </div>

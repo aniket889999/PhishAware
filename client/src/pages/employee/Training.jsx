@@ -22,7 +22,7 @@ export default function Training() {
             {list.map((m) => (
               <Link key={m.slug} to={`/app/training/${m.slug}`} className="card fade-up group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
                 <div className="flex items-start justify-between">
-                  <div className={cx('grid h-12 w-12 place-items-center rounded-2xl', m.status === 'completed' ? 'bg-emerald-50 text-emerald-600' : 'bg-brand-50 text-brand-600')}><DynIcon name={m.icon} size={22} /></div>
+                  <div className={cx('grid h-12 w-12 place-items-center rounded-xl', m.status === 'completed' ? 'bg-emerald-50 text-emerald-600' : 'bg-brand-50 text-brand-600')}><DynIcon name={m.icon} size={22} /></div>
                   {m.status === 'completed' ? <Badge tone="emerald"><CheckCircle2 size={11} /> {m.score}%</Badge> : m.status === 'in_progress' ? <Badge tone="amber">In progress</Badge> : m.status === 'assigned' ? <Badge tone="indigo">Assigned</Badge> : <Badge>Optional</Badge>}
                 </div>
                 <h3 className="mt-4 font-semibold text-slate-900">{m.title}</h3>

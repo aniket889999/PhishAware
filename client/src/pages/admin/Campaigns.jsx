@@ -90,7 +90,7 @@ function NewCampaign({ open, onClose, onCreated }) {
       <div className="mb-6 flex items-center gap-2">
         {steps.map((s, i) => (
           <div key={s} className="flex flex-1 items-center gap-2">
-            <div className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold', i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500')}>{i < step ? <Check size={14} /> : i + 1}</div>
+            <div className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold', i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500')}>{i < step ? <Check size={14} /> : i + 1}</div>
             <span className={cx('text-sm font-medium', i === step ? 'text-slate-900' : 'text-slate-500')}>{s}</span>
             {i < steps.length - 1 && <div className="h-px flex-1 bg-slate-200" />}
           </div>
@@ -108,7 +108,7 @@ function NewCampaign({ open, onClose, onCreated }) {
               </button>
             ))}
           </div>
-          <div>{tpl ? <EmailView email={tpl} compact showFlags /> : <div className="grid h-full place-items-center rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center text-sm text-slate-400">Select a template to preview it with its red flags</div>}</div>
+          <div>{tpl ? <EmailView email={tpl} compact showFlags /> : <div className="grid h-full place-items-center rounded-xl border-2 border-dashed border-slate-200 p-8 text-center text-sm text-slate-400">Select a template to preview it with its red flags</div>}</div>
         </div>
       )}
 

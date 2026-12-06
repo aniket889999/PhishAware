@@ -6,7 +6,7 @@ import { fmtDateTime } from '../api';
 export default function EmailView({ email, onLink, showFlags = false, compact = false }) {
   const flags = showFlags ? email.red_flags || [] : [];
   return (
-    <div className={cx('rounded-2xl border border-slate-200 bg-white', compact ? 'text-sm' : '')}>
+    <div className={cx('rounded-xl border border-slate-200 bg-white', compact ? 'text-sm' : '')}>
       <div className="border-b border-slate-100 p-5">
         <h2 className={cx('font-semibold text-slate-900', compact ? 'text-base' : 'text-xl')}>{email.subject}</h2>
         <div className="mt-3 flex items-center gap-3">
@@ -40,7 +40,7 @@ export default function EmailView({ email, onLink, showFlags = false, compact = 
           <ol className="space-y-2">
             {flags.map((f, i) => (
               <li key={i} className="flex gap-3 text-sm">
-                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-rose-600 text-[11px] font-bold text-white">{i + 1}</span>
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-rose-600 text-[11px] font-semibold text-white">{i + 1}</span>
                 <span><span className="font-semibold text-slate-900">{f.label}.</span> <span className="text-slate-600">{f.detail}</span></span>
               </li>
             ))}

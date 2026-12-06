@@ -79,6 +79,8 @@ npm install          # root (concurrently)
 npm run setup        # installs server + client deps, Python deps, trains models
 npm run dev          # API :4000, React :5173, ML :5001
 ```
+The UI follows the [Untitled UI v2.0](https://www.figma.com/community/file/1020079203222518115) design system (colour styles, typography, shadows, components).
+
 Open http://localhost:5173 and use the **demo account** buttons:
 
 | Role | Email | Password |
