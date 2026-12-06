@@ -121,19 +121,19 @@ Each employee's **last 4 simulations** decide which level of email they get next
 
 ## 3. Workflow demo videos
 
-Screen recordings of every workflow are provided separately in **`PhishAware-recordings.zip`**:
+Screen recordings of every workflow are in [`docs/recordings/`](docs/recordings). Click a video name to watch it on GitHub:
 
 | # | Video | What it shows |
 |---|---|---|
-| 1 | `01-login-and-admin-overview.mp4` | Role-based login and the organisation-wide risk dashboard |
-| 2 | `02-create-and-launch-campaign.mp4` | Campaign wizard → launch → simulated responses → results → complete |
-| 3 | `03-employee-reports-phish.mp4` | Employee inspects a suspicious email and reports it |
-| 4 | `04-employee-clicks-and-trains.mp4` | Click → fake sign-in → teachable moment → training module and quiz |
-| 5 | `05-adaptive-simulation.mp4` | Per-employee levels, adaptive launch and results by level |
-| 6 | `06-risk-scoring-and-training-assignment.mp4` | Explainable ML risk and bulk training assignment |
-| 7 | `07-pre-post-and-department-analytics.mp4` | Training-impact comparison, heatmap and reports |
-| 8 | `08-project-evaluation.mp4` | Model metrics, confusion matrices, ROC curves, tests and security |
-| 9 | `09-email-analyzer.mp4` | Explainable analysis of three sample emails |
+| 1 | [`01-login-and-admin-overview.mp4`](docs/recordings/01-login-and-admin-overview.mp4) | Role-based login and the organisation-wide risk dashboard |
+| 2 | [`02-create-and-launch-campaign.mp4`](docs/recordings/02-create-and-launch-campaign.mp4) | Campaign wizard → launch → simulated responses → results → complete |
+| 3 | [`03-employee-reports-phish.mp4`](docs/recordings/03-employee-reports-phish.mp4) | Employee inspects a suspicious email and reports it |
+| 4 | [`04-employee-clicks-and-trains.mp4`](docs/recordings/04-employee-clicks-and-trains.mp4) | Click → fake sign-in → teachable moment → training module and quiz |
+| 5 | [`05-adaptive-simulation.mp4`](docs/recordings/05-adaptive-simulation.mp4) | Per-employee levels, adaptive launch and results by level |
+| 6 | [`06-risk-scoring-and-training-assignment.mp4`](docs/recordings/06-risk-scoring-and-training-assignment.mp4) | Explainable ML risk and bulk training assignment |
+| 7 | [`07-pre-post-and-department-analytics.mp4`](docs/recordings/07-pre-post-and-department-analytics.mp4) | Training-impact comparison, heatmap and reports |
+| 8 | [`08-project-evaluation.mp4`](docs/recordings/08-project-evaluation.mp4) | Model metrics, confusion matrices, ROC curves, tests and security |
+| 9 | [`09-email-analyzer.mp4`](docs/recordings/09-email-analyzer.mp4) | Explainable analysis of three sample emails |
 
 ---
 
