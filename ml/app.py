@@ -38,7 +38,13 @@ app = Flask(__name__)
 
 @app.get("/health")
 def health():
-    return jsonify({"ok": True, "metrics": METRICS})
+    return jsonify({"ok": True})
+
+
+@app.get("/metrics")
+def metrics():
+    """Full evaluation report written by train.py (dataset, CV, confusion matrices, ROC curves)."""
+    return jsonify(json.loads((MODELS / "metrics.json").read_text()))
 
 
 @app.post("/analyze")

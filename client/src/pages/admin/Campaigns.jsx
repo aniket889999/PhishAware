@@ -68,9 +68,9 @@ function NewCampaign({ open, onClose, onCreated }) {
   const { data: templates } = useFetch(open ? '/admin/templates' : null);
   const { data: depts } = useFetch(open ? '/admin/departments' : null);
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState({ name: '', description: '', template_id: null, target_department: '', auto_assign_training: true });
+  const [form, setForm] = useState({ name: '', description: '', template_id: null, target_department: '', auto_assign_training: true, adaptive: false });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setStep(0); setForm({ name: '', description: '', template_id: null, target_department: '', auto_assign_training: true }); } }, [open]);
+  useEffect(() => { if (open) { setStep(0); setForm({ name: '', description: '', template_id: null, target_department: '', auto_assign_training: true, adaptive: false }); } }, [open]);
   const phish = (templates || []).filter((t) => t.is_phish);
   const tpl = phish.find((t) => t.id === form.template_id);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -128,6 +128,10 @@ function NewCampaign({ open, onClose, onCreated }) {
               <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-600" checked={form.auto_assign_training} onChange={(e) => set('auto_assign_training', e.target.checked)} />
               <div><div className="text-sm font-semibold text-slate-900">Auto-assign remedial training</div><div className="text-xs text-slate-500">Employees who click or submit data are enrolled in a matching micro-module instantly.</div></div>
             </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4">
+              <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-600" checked={form.adaptive} onChange={(e) => set('adaptive', e.target.checked)} />
+              <div><div className="text-sm font-semibold text-slate-900">Adaptive difficulty (per employee)</div><div className="text-xs text-slate-500">Each person gets a lure matched to their recent performance: Beginner (simple lures), Intermediate (fake logins, attachments) or Advanced (spear-phishing). The selected template is used as the label only.</div></div>
+            </label>
           </div>
         </div>
       )}
@@ -135,7 +139,7 @@ function NewCampaign({ open, onClose, onCreated }) {
       {step === 2 && tpl && (
         <div className="grid gap-5 md:grid-cols-2">
           <div className="space-y-3 text-sm">
-            {[['Campaign', form.name], ['Template', tpl.name], ['Category', tpl.category], ['Audience', form.target_department || 'All employees'], ['Remedial training', form.auto_assign_training ? 'Automatic' : 'Off'], ['Landing experience', tpl.landing_type === 'credential' ? 'Simulated login → teachable moment' : tpl.landing_type === 'attachment' ? 'Simulated attachment → teachable moment' : 'Click → teachable moment']].map(([k, v]) => (
+            {[['Campaign', form.name], ['Template', tpl.name], ['Category', tpl.category], ['Audience', form.target_department || 'All employees'], ['Remedial training', form.auto_assign_training ? 'Automatic' : 'Off'], ['Difficulty', form.adaptive ? 'Adaptive per employee' : 'Same template for everyone'], ['Landing experience', tpl.landing_type === 'credential' ? 'Simulated login → teachable moment' : tpl.landing_type === 'attachment' ? 'Simulated attachment → teachable moment' : 'Click → teachable moment']].map(([k, v]) => (
               <div key={k} className="flex justify-between border-b border-slate-100 pb-2"><span className="text-slate-500">{k}</span><span className="font-semibold text-slate-900">{v}</span></div>
             ))}
             <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800"><b>Ethics note:</b> simulations are delivered to the in-app inbox only. Simulated login pages never transmit what employees type.</div>

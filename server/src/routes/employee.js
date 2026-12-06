@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { all, get, run, parseJson } from '../db.js';
 import { requireAuth } from '../lib/auth.js';
-import { scoreUsers } from '../lib/risk.js';
+import { scoreUsers, riskHistory } from '../lib/risk.js';
 import { funnel, trainingSummary } from '../lib/stats.js';
-import { recordAction } from '../lib/sim.js';
+import { recordAction, personalize } from '../lib/sim.js';
+import { recommendLevels, LEVELS } from '../lib/adaptive.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -36,6 +37,9 @@ r.get('/dashboard', async (req, res) => {
   res.json({
     user: req.user,
     risk,
+    awareness: risk.level === 'Unassessed' ? null : 100 - risk.score,
+    awareness_history: await riskHistory(req.user.id),
+    simulation: (({ level, reason }) => ({ level, reason, description: LEVELS[level].description }))(recommendLevels([req.user.id]).get(req.user.id)),
     stats: mine,
     org: { click_rate: orgFunnel.click_rate, report_rate: orgFunnel.report_rate },
     points: points(req.user.id),
@@ -54,21 +58,24 @@ r.get('/dashboard', async (req, res) => {
 // Never expose is_phish / red flags for an email until the user has acted on it.
 function inboxItem(e, full = false) {
   const resolved = !!(e.reported_at || e.clicked_at);
+  const who = { name: e.user_name, department: e.user_department };
+  const body = personalize(e.body, who);
   const out = {
-    id: e.id, sender_name: e.sender_name, sender_email: e.sender_email, subject: e.subject,
-    preview: e.body.replace(/\s+/g, ' ').slice(0, 110), sent_at: e.sent_at,
+    id: e.id, sender_name: e.sender_name, sender_email: e.sender_email, subject: personalize(e.subject, who),
+    preview: body.replace(/\s+/g, ' ').slice(0, 110), sent_at: e.sent_at,
     read: !!e.opened_at, reported: !!e.reported_at, has_link: !!e.link_text,
     attachment: e.landing_type === 'attachment',
   };
   if (full) {
-    Object.assign(out, { body: e.body, link_text: e.link_text, display_url: e.display_url, token: e.token });
+    Object.assign(out, { body, link_text: e.link_text, display_url: e.display_url, token: e.token });
     if (resolved) Object.assign(out, { verdict: e.is_phish ? 'phish' : 'safe', red_flags: parseJson(e.red_flags, []), category: e.category });
   }
   return out;
 }
 
-const INBOX_SQL = `SELECT e.*, t.sender_name, t.sender_email, t.subject, t.body, t.link_text, t.display_url, t.landing_type, t.red_flags, t.category
-                   FROM emails e JOIN templates t ON t.id=e.template_id`;
+const INBOX_SQL = `SELECT e.*, t.sender_name, t.sender_email, t.subject, t.body, t.link_text, t.display_url, t.landing_type, t.red_flags, t.category,
+                   u.name user_name, u.department user_department
+                   FROM emails e JOIN templates t ON t.id=e.template_id JOIN users u ON u.id=e.user_id`;
 
 r.get('/inbox', (req, res) => {
   const folder = req.query.folder === 'reported' ? 'e.reported_at IS NOT NULL' : 'e.reported_at IS NULL AND e.deleted_at IS NULL';
@@ -89,7 +96,7 @@ r.post('/inbox/:id/report', (req, res) => {
   const e = get(`${INBOX_SQL} WHERE e.id=? AND e.user_id=?`, req.params.id, req.user.id);
   if (!e) return res.status(404).json({ error: 'Not found' });
   const already = !!e.reported_at;
-  recordAction(e, 'reported', undefined, { reason: req.body?.reason || null });
+  recordAction(e, 'reported', undefined, { reason: typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 120) : null });
   const updated = get(`${INBOX_SQL} WHERE e.id=?`, e.id);
   res.json({
     ok: true, already, verdict: e.is_phish ? 'phish' : 'safe',
@@ -127,7 +134,7 @@ r.post('/training/:slug/quiz', (req, res) => {
   const m = get('SELECT * FROM modules WHERE slug=?', req.params.slug);
   if (!m) return res.status(404).json({ error: 'Not found' });
   const quiz = parseJson(m.quiz, []);
-  const answers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+  const answers = Array.isArray(req.body?.answers) ? req.body.answers.slice(0, quiz.length).map((a) => (Number.isInteger(a) ? a : -1)) : [];
   const results = quiz.map((q, i) => ({ correct: answers[i] === q.answer, answer: q.answer, explain: q.explain }));
   const score = Math.round((results.filter((x) => x.correct).length / quiz.length) * 100);
   const passed = score >= 70;

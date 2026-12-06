@@ -15,6 +15,9 @@ import EmployeeDetail from './pages/admin/EmployeeDetail';
 import Templates from './pages/admin/Templates';
 import AdminTraining from './pages/admin/Training';
 import Reports from './pages/admin/Reports';
+import Comparison from './pages/admin/Comparison';
+import Departments from './pages/admin/Departments';
+import Evaluation from './pages/admin/Evaluation';
 import Dashboard from './pages/employee/Dashboard';
 import InboxPage from './pages/employee/Inbox';
 import Training from './pages/employee/Training';
@@ -54,6 +57,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
               <Route path="templates" element={<Templates />} />
               <Route path="training" element={<AdminTraining />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="comparison" element={<Comparison />} />
+              <Route path="departments" element={<Departments />} />
+              <Route path="evaluation" element={<Evaluation />} />
               <Route path="analyzer" element={<Analyzer />} />
             </Route>
             <Route path="/app" element={<Guard role="employee"><Layout /></Guard>}>

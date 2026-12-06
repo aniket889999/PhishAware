@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { all, get, run, tx, nowIso } from '../db.js';
+import { recommendLevels, LEVELS } from './adaptive.js';
 
 export const newToken = () => crypto.randomBytes(12).toString('base64url');
 
@@ -18,16 +19,23 @@ const CATEGORY_MODULE = {
   'Business Email Compromise': 'bec-ceo-fraud',
   'Malicious Link': 'url-forensics',
   'Malicious Attachment': 'attachments-malware',
+  'Spear Phishing': 'credential-safety',
 };
 
-export function assignTraining(userId, slug, reason) {
+// Fills {{first_name}} / {{department}} placeholders used by spear-phishing templates.
+export function personalize(text, user) {
+  if (!text || !user) return text;
+  return text.replace(/\{\{first_name\}\}/g, (user.name || '').split(' ')[0]).replace(/\{\{department\}\}/g, user.department || 'your team');
+}
+
+export function assignTraining(userId, slug, reason, at = nowIso()) {
   const m = get('SELECT id FROM modules WHERE slug = ?', slug);
   if (!m) return false;
   const existing = get('SELECT status FROM progress WHERE user_id=? AND module_id=?', userId, m.id);
   if (existing && existing.status !== 'completed') return false;
-  run(`INSERT INTO progress (user_id, module_id, status, assigned_reason, assigned_at) VALUES (?,?, 'assigned', ?, datetime('now'))
+  run(`INSERT INTO progress (user_id, module_id, status, assigned_reason, assigned_at) VALUES (?,?, 'assigned', ?, ?)
        ON CONFLICT(user_id, module_id) DO UPDATE SET status='assigned', assigned_reason=excluded.assigned_reason, assigned_at=excluded.assigned_at, completed_at=NULL`,
-    userId, m.id, reason);
+    userId, m.id, reason, at);
   return true;
 }
 
@@ -44,11 +52,23 @@ export function launchCampaign(campaignId, at = nowIso()) {
   const tpl = get('SELECT is_phish FROM templates WHERE id = ?', c.template_id);
   const targets = campaignTargets(c);
   if (!targets.length) throw new Error('No employees match the campaign target');
+  // Adaptive mode: each employee gets a template matching their recommended level.
+  const levels = c.adaptive ? recommendLevels(targets.map((t) => t.id), at) : null;
+  const pools = c.adaptive ? Object.fromEntries([1, 2, 3].map((d) => [d, all('SELECT id FROM templates WHERE is_phish=1 AND difficulty=? ORDER BY id', d)])) : null;
   return tx(() => {
     for (const t of targets) {
       const token = newToken();
-      const r = run('INSERT INTO emails (token, campaign_id, template_id, user_id, is_phish, sent_at) VALUES (?,?,?,?,?,?)',
-        token, c.id, c.template_id, t.id, tpl.is_phish, at);
+      let templateId = c.template_id;
+      let level = null;
+      if (c.adaptive) {
+        level = levels.get(t.id).level;
+        const pool = pools[LEVELS[level].difficulty];
+        // Prefer a template this employee has not received yet, then the least recent one.
+        const seen = new Map(all('SELECT template_id, MAX(sent_at) last FROM emails WHERE user_id=? GROUP BY template_id', t.id).map((x) => [x.template_id, x.last]));
+        templateId = [...pool].sort((a, b) => (seen.get(a.id) || '').localeCompare(seen.get(b.id) || '') || ((a.id * 31 + t.id) % 7) - ((b.id * 31 + t.id) % 7))[0].id;
+      }
+      const r = run('INSERT INTO emails (token, campaign_id, template_id, user_id, is_phish, sim_level, sent_at) VALUES (?,?,?,?,?,?,?)',
+        token, c.id, templateId, t.id, c.adaptive ? 1 : tpl.is_phish, level, at);
       logEvent({ emailId: Number(r.lastInsertRowid), userId: t.id, campaignId: c.id, type: 'sent', at });
     }
     run("UPDATE campaigns SET status='active', launched_at=? WHERE id=?", at, c.id);
@@ -73,8 +93,11 @@ export function recordAction(email, type, at = nowIso(), meta = null) {
   if (email.is_phish && (type === 'clicked' || type === 'submitted') && (c?.auto_assign_training ?? 1)) {
     const tpl = get('SELECT category, name FROM templates WHERE id=?', email.template_id);
     const slug = CATEGORY_MODULE[tpl?.category] || 'phishing-101';
-    assignTraining(email.user_id, slug, `Auto-assigned after ${type === 'submitted' ? 'submitting data on' : 'clicking'} "${tpl?.name}"`);
-    assignTraining(email.user_id, 'phishing-101', 'Core refresher after a simulation failure');
+    assignTraining(email.user_id, slug, `Auto-assigned after ${type === 'submitted' ? 'submitting data on' : 'clicking'} "${tpl?.name}"`, at);
+    assignTraining(email.user_id, 'phishing-101', 'Core refresher after a simulation failure', at);
+    // Repeated failures: add the beginner URL module too (adaptive remediation).
+    const fails = get('SELECT COUNT(*) n FROM emails WHERE user_id=? AND is_phish=1 AND clicked_at IS NOT NULL', email.user_id).n;
+    if (fails >= 2) assignTraining(email.user_id, 'url-forensics', `Extra beginner practice after ${fails} simulation failures`, at);
   }
   return get('SELECT * FROM emails WHERE id=?', email.id);
 }
@@ -93,7 +116,8 @@ export function simulateResponses(campaignId, rng = Math.random) {
       // Personal propensity derived from history keeps behaviour consistent per person.
       const hist = get('SELECT COUNT(*) n, SUM(clicked_at IS NOT NULL) c FROM emails WHERE user_id=? AND is_phish=1 AND campaign_id != ?', e.user_id, campaignId);
       const base = hist.n ? (hist.c + 1) / (hist.n + 2) : 0.3;
-      const pClick = Math.min(0.85, base * (0.7 + 0.25 * c.difficulty));
+      const diff = get('SELECT difficulty FROM templates WHERE id=?', e.template_id).difficulty;
+      const pClick = Math.min(0.85, base * (0.7 + 0.25 * diff));
       const ts = (mins) => new Date(start + mins * 60000).toISOString();
       const r = rng();
       if (r < 0.82) {

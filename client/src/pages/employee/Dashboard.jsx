@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { Inbox, Flag, MousePointerClick, GraduationCap, Star, ArrowRight, Lightbulb, Lock, MailWarning } from 'lucide-react';
 import { useFetch } from '../../useFetch';
 import { fmtDate } from '../../api';
-import { Card, Spinner, ErrorBox, RiskGauge, Stat, Badge, DynIcon, Progress, Empty, cx } from '../../components/ui';
+import { Card, Spinner, ErrorBox, RiskGauge, Stat, Badge, DynIcon, Progress, Empty, LevelBadge, cx } from '../../components/ui';
+import RiskHistory from '../../components/RiskHistory';
 import { RiskFactors } from '../admin/EmployeeDetail';
 
 const TIPS = [
@@ -46,6 +47,20 @@ export default function Dashboard() {
             <RiskFactors factors={r.factors} />
           </Card>
         </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2" title="Your awareness progress" subtitle="Awareness score = 100 − risk score, measured after each simulation"
+          action={d.awareness != null && <div className="text-right"><div className="text-2xl font-semibold text-slate-900">{d.awareness}</div><div className="text-xs text-slate-500">current awareness</div></div>}>
+          <RiskHistory points={d.awareness_history} metric="awareness" />
+        </Card>
+        <Card title="Your simulation level" subtitle="Difficulty adapts to how you perform">
+          <LevelBadge level={d.simulation.level} />
+          <p className="mt-3 text-sm font-medium text-slate-800">{d.simulation.description}</p>
+          <p className="mt-2 text-sm text-slate-600">{d.simulation.reason}</p>
+          <div className="mt-4 flex gap-1.5">{['Beginner', 'Intermediate', 'Advanced'].map((l) => <div key={l} className={cx('h-1.5 flex-1 rounded-full', ['Beginner', 'Intermediate', 'Advanced'].indexOf(l) <= ['Beginner', 'Intermediate', 'Advanced'].indexOf(d.simulation.level) ? 'bg-brand-500' : 'bg-slate-100')} />)}</div>
+          <p className="mt-2 text-xs text-slate-400">Report phishing consistently to unlock harder, more realistic scenarios.</p>
+        </Card>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">

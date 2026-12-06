@@ -3,13 +3,14 @@
 // that a submission happened is recorded — no credentials are collected or stored.
 import { Router } from 'express';
 import { get, parseJson } from '../db.js';
-import { recordAction } from '../lib/sim.js';
+import { recordAction, personalize } from '../lib/sim.js';
 
 const r = Router();
 const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 const byToken = (token) => get(`SELECT e.*, t.name template_name, t.sender_name, t.sender_email, t.subject, t.landing_type, t.red_flags,
-  t.category, t.display_url, t.link_text, t.difficulty FROM emails e JOIN templates t ON t.id=e.template_id WHERE e.token=?`, token);
+  t.category, t.display_url, t.link_text, t.difficulty, u.name user_name, u.department user_department
+  FROM emails e JOIN templates t ON t.id=e.template_id JOIN users u ON u.id=e.user_id WHERE e.token=?`, token);
 
 r.get('/:token/open.gif', (req, res) => {
   const e = byToken(req.params.token);
@@ -38,7 +39,7 @@ r.get('/:token/lesson', (req, res) => {
   if (!e || !e.is_phish || !e.clicked_at) return res.status(404).json({ error: 'Lesson not available' });
   res.json({
     template: e.template_name, category: e.category, difficulty: e.difficulty,
-    sender_name: e.sender_name, sender_email: e.sender_email, subject: e.subject, display_url: e.display_url,
+    sender_name: e.sender_name, sender_email: e.sender_email, subject: personalize(e.subject, { name: e.user_name, department: e.user_department }), display_url: e.display_url,
     submitted: !!e.submitted_at, red_flags: parseJson(e.red_flags, []),
   });
 });

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Users, Search, UserPlus, GraduationCap, ArrowUpDown } from 'lucide-react';
 import { useFetch } from '../../useFetch';
 import { api } from '../../api';
-import { Card, PageHeader, Spinner, ErrorBox, RiskBadge, Avatar, Modal, useToast, cx } from '../../components/ui';
+import { Card, PageHeader, Spinner, ErrorBox, RiskBadge, LevelBadge, Avatar, Modal, useToast, cx } from '../../components/ui';
 
 export default function Employees() {
   const { data, error, loading, reload } = useFetch('/admin/employees');
@@ -52,7 +52,7 @@ export default function Employees() {
             <table className="w-full">
               <thead className="bg-slate-50/60"><tr>
                 <th className="th w-10"><input type="checkbox" className="accent-brand-600" checked={rows.length > 0 && rows.every((r) => sel.has(r.id))} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
-                <H k="name">Employee</H><th className="th">Department</th><H k="score">Risk</H><th className="th">Sims</th><H k="click">Clicked</H><H k="report">Reported</H><th className="th">Training</th>
+                <H k="name">Employee</H><th className="th">Department</th><H k="score">Risk</H><th className="th">Sim. level</th><th className="th">Sims</th><H k="click">Clicked</H><H k="report">Reported</H><th className="th">Training</th>
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((e) => (
@@ -61,6 +61,7 @@ export default function Employees() {
                     <td className="td"><Link to={`/admin/employees/${e.id}`} className="flex items-center gap-3"><Avatar name={e.name} /><div><div className="font-semibold text-slate-900 hover:text-brand-600">{e.name}</div><div className="text-xs text-slate-500">{e.title}</div></div></Link></td>
                     <td className="td text-slate-600">{e.department}</td>
                     <td className="td"><RiskBadge level={e.level} score={e.score} /></td>
+                    <td className="td"><LevelBadge level={e.sim_level} /></td>
                     <td className="td">{e.counts.n_phish}</td>
                     <td className="td"><span className={e.counts.clicked ? 'font-semibold text-rose-600' : 'text-slate-400'}>{e.counts.clicked}</span></td>
                     <td className="td"><span className={e.counts.reported ? 'font-semibold text-emerald-600' : 'text-slate-400'}>{e.counts.reported}</span></td>

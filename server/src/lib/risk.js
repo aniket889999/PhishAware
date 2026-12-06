@@ -28,8 +28,11 @@ async function callMl(path, body) {
   }
 }
 
-export function behaviourFeatures(userIds = null) {
+// asOf (ISO string) restricts to simulations sent and training completed by that moment,
+// which lets the platform reconstruct each employee's risk at any past point in time.
+export function behaviourFeatures(userIds = null, asOf = null) {
   const where = userIds ? `WHERE u.id IN (${userIds.map(() => '?').join(',')})` : "WHERE u.role = 'employee'";
+  const cut = asOf || '9999';
   const rows = all(
     `SELECT u.id,
       SUM(CASE WHEN e.is_phish = 1 THEN 1 ELSE 0 END) AS n_phish,
@@ -39,14 +42,14 @@ export function behaviourFeatures(userIds = null) {
       SUM(CASE WHEN e.is_phish = 1 AND e.reported_at IS NOT NULL THEN 1 ELSE 0 END) AS reported,
       SUM(CASE WHEN e.is_phish = 0 THEN 1 ELSE 0 END) AS n_legit,
       SUM(CASE WHEN e.is_phish = 0 AND e.reported_at IS NOT NULL THEN 1 ELSE 0 END) AS false_reports
-     FROM users u LEFT JOIN emails e ON e.user_id = u.id ${where} GROUP BY u.id`,
-    ...(userIds || [])
+     FROM users u LEFT JOIN emails e ON e.user_id = u.id AND e.sent_at <= ? ${where} GROUP BY u.id`,
+    cut, ...(userIds || [])
   );
   const prog = all(
     `SELECT user_id, COUNT(*) AS assigned,
-       SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) AS completed,
-       AVG(CASE WHEN status='completed' THEN score END) AS quiz_avg
-     FROM progress GROUP BY user_id`
+       SUM(CASE WHEN status='completed' AND completed_at <= ? THEN 1 ELSE 0 END) AS completed,
+       AVG(CASE WHEN status='completed' AND completed_at <= ? THEN score END) AS quiz_avg
+     FROM progress WHERE assigned_at <= ? GROUP BY user_id`, cut, cut, cut
   );
   const pm = new Map(prog.map((p) => [p.user_id, p]));
   return rows.map((r) => {
@@ -99,8 +102,8 @@ function fallbackScore(f) {
 
 export const riskLevel = (s) => (s >= 72 ? 'Critical' : s >= 55 ? 'High' : s >= 35 ? 'Medium' : 'Low');
 
-export async function scoreUsers(userIds = null) {
-  const feats = behaviourFeatures(userIds);
+export async function scoreUsers(userIds = null, asOf = null) {
+  const feats = behaviourFeatures(userIds, asOf);
   const ml = await callMl('/risk', { users: feats.map((x) => ({ id: x.id, features: x.features })) });
   const mlMap = new Map((ml?.results || []).map((r) => [r.id, r]));
   return feats.map((x) => {
@@ -123,34 +126,57 @@ const MONEY = /\b(gift ?cards?|wire transfer|bitcoin|crypto|invoice|payment|refu
 const SECRECY = /\b(keep this between us|confidential|don'?t tell|discreet(ly)?)\b/i;
 const GENERIC = /\b(dear (user|customer|employee|sir|madam|valued))\b/i;
 
+// Explainable indicators, grouped into four categories shown in the UI.
+export const INDICATOR_GROUPS = {
+  sender: 'Suspicious sender domain',
+  urgency: 'Urgent or threatening language',
+  links: 'Suspicious links or attachments',
+  sensitive: 'Requests for sensitive information or money',
+};
+
 export function heuristicAnalyze({ sender = '', subject = '', body = '', url = '' }, orgDomain = 'acme-corp.com') {
   const text = `${subject}\n${body}`;
   const flags = [];
+  const add = (group, label, detail, weight) => flags.push({ group, group_label: INDICATOR_GROUPS[group], label, detail, weight });
   const senderDomain = (sender.split('@')[1] || '').toLowerCase().trim();
   if (senderDomain && senderDomain !== orgDomain && senderDomain.includes(orgDomain.split('.')[0]))
-    flags.push({ label: 'Look-alike sender domain', detail: `"${senderDomain}" imitates ${orgDomain}`, weight: 0.3 });
+    add('sender', 'Look-alike sender domain', `"${senderDomain}" imitates ${orgDomain}`, 0.3);
   if (/(gmail|yahoo|outlook|hotmail)\.com$/.test(senderDomain) && /(ceo|director|manager|hr|payroll|it)/i.test(sender + text))
-    flags.push({ label: 'Authority from free email', detail: 'Executive/department request from a personal mailbox', weight: 0.25 });
-  if (URGENT.test(text)) flags.push({ label: 'Urgency / pressure', detail: 'Time pressure or threats', weight: 0.2 });
-  if (CRED.test(text)) flags.push({ label: 'Credential request', detail: 'Asks you to sign in or confirm details', weight: 0.2 });
-  if (MONEY.test(text)) flags.push({ label: 'Money / payment', detail: 'Mentions payments, gift cards or transfers', weight: 0.15 });
-  if (SECRECY.test(text)) flags.push({ label: 'Secrecy', detail: 'Asks to keep it quiet', weight: 0.2 });
-  if (GENERIC.test(text)) flags.push({ label: 'Generic greeting', detail: 'Not addressed to you by name', weight: 0.1 });
+    add('sender', 'Authority from a free email account', 'An executive or department request sent from a personal mailbox', 0.25);
+  if (URGENT.test(text)) add('urgency', 'Urgency or pressure', 'Deadlines, threats of suspension or lockout', 0.2);
+  if (SECRECY.test(text)) add('urgency', 'Secrecy', 'Asks you to keep the request quiet', 0.2);
+  if (GENERIC.test(text)) add('urgency', 'Generic greeting', 'Not addressed to you by name', 0.1);
+  if (CRED.test(text)) add('sensitive', 'Asks for credentials or account details', 'Sign-in, password or bank-detail request', 0.2);
+  if (MONEY.test(text)) add('sensitive', 'Money or payment request', 'Payments, gift cards or transfers', 0.15);
   const u = url || (text.match(/https?:\/\/\S+/) || [''])[0];
   if (u) {
-    if (/https?:\/\/\d+\.\d+\.\d+\.\d+/.test(u)) flags.push({ label: 'IP-address link', detail: u, weight: 0.3 });
-    if (/^http:\/\//.test(u)) flags.push({ label: 'Unencrypted link', detail: 'Uses http:// instead of https://', weight: 0.1 });
-    if (/\.(info|xyz|top|click|zip|co)(\/|$)/.test(u)) flags.push({ label: 'Risky top-level domain', detail: u, weight: 0.15 });
+    if (/https?:\/\/\d+\.\d+\.\d+\.\d+/.test(u)) add('links', 'Link to a raw IP address', u, 0.3);
+    if (/^http:\/\//.test(u)) add('links', 'Unencrypted link', 'Uses http:// instead of https://', 0.1);
+    if (/\.(info|xyz|top|click|zip|co)(\/|$)/.test(u)) add('links', 'Risky top-level domain', u, 0.15);
     try {
       const host = new URL(u).hostname;
-      if (host.includes(orgDomain) && !host.endsWith(orgDomain))
-        flags.push({ label: 'Subdomain trick', detail: `${host} is not owned by ${orgDomain}`, weight: 0.35 });
+      if (host.includes(orgDomain) && !host.endsWith(orgDomain)) add('links', 'Subdomain trick', `${host} is not owned by ${orgDomain}`, 0.35);
+      else if (!host.endsWith(orgDomain)) add('links', 'External link', `Points outside the organisation: ${host}`, 0.05);
     } catch { /* ignore */ }
   }
-  if (/\.(docm|xlsm|zip|exe|js|iso|html?)\b/i.test(text + u))
-    flags.push({ label: 'Risky attachment type', detail: 'Macro/executable/archive file', weight: 0.25 });
+  if (/\.(docm|xlsm|zip|exe|js|iso|html?)\b/i.test(text + u)) add('links', 'Risky attachment type', 'Macro, executable, archive or HTML file', 0.25);
   const p = Math.min(0.98, 0.05 + flags.reduce((s, f) => s + f.weight, 0));
   return { probability: +p.toFixed(3), flags };
+}
+
+export async function getMlMetrics() {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 1500);
+    const r = await fetch(ML_URL + '/metrics', { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) throw new Error('ml ' + r.status);
+    mlOnline = true;
+    return await r.json();
+  } catch {
+    mlOnline = false;
+    return null;
+  }
 }
 
 export async function analyzeEmail(input) {
@@ -159,7 +185,23 @@ export async function analyzeEmail(input) {
   if (ml) {
     // Blend text model with explainable rule signals.
     const prob = +(0.6 * ml.probability + 0.4 * h.probability).toFixed(3);
-    return { probability: prob, model_probability: ml.probability, top_terms: ml.top_terms || [], flags: h.flags, engine: 'ml+rules' };
+    return { probability: prob, model_probability: ml.probability, rule_probability: h.probability, top_terms: ml.top_terms || [], flags: h.flags, engine: 'ml+rules', status: 'prediction' };
   }
-  return { ...h, top_terms: [], engine: 'rules' };
+  return { ...h, rule_probability: h.probability, top_terms: [], engine: 'rules', status: 'prediction' };
+}
+
+// Risk and awareness over time for one employee: a point-in-time snapshot one week after
+// each simulation they received (or now, if that week has not ended).
+export async function riskHistory(userId) {
+  const sims = all(`SELECT e.sent_at, c.name campaign FROM emails e LEFT JOIN campaigns c ON c.id=e.campaign_id
+                    WHERE e.user_id=? AND e.is_phish=1 ORDER BY e.sent_at`, userId);
+  const now = new Date().toISOString();
+  const points = [];
+  for (const s of sims) {
+    const week = new Date(new Date(s.sent_at).getTime() + 7 * 86400000).toISOString();
+    const asOf = week < now ? week : now;
+    const [r] = await scoreUsers([userId], asOf);
+    points.push({ date: s.sent_at.slice(0, 10), campaign: s.campaign, risk: r.score, awareness: 100 - r.score });
+  }
+  return points;
 }

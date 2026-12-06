@@ -26,13 +26,18 @@ Administrators launch realistic simulated phishing campaigns. The system tracks 
 - Live analytics: phish-prone %, report rate, time-to-report, campaign trends, department risk, activity feed.
 - Employee risk table with explainable factors and bulk training assignment.
 - CSV reports (risk register, campaign performance) and an admin audit log.
+- **Adaptive simulations:** each employee gets a Beginner, Intermediate or Advanced (spear-phishing) lure based on their recent performance. Repeated clickers get extra beginner training.
+- **Pre/post training comparison** on a matched cohort: click, report and submission rates, training completion and risk score.
+- **Department analytics:** comparison, the highest-risk department, training completion, and a monthly click-rate heatmap and trend.
+- **Project evaluation dashboard:** dataset, algorithms, precision, recall, F1, ROC-AUC, confusion matrices, ROC curves, test results, limitations and future scope.
 
 **Employee dashboard**
 - Simulated mail inbox with a **Report Phish** button.
-- Personal risk gauge showing what drives the score.
+- Personal risk gauge showing what drives the score, plus an **awareness score** and its history over time.
+- The current simulation level and the reason for it.
 - 6 training modules with graded quizzes (70% to pass).
 - Points, badges and leaderboards (individual and department).
-- **Email Analyzer:** paste any email to get an ML phishing-probability verdict.
+- **Email Analyzer:** paste any email to get an ML phishing probability with explainable indicators (sender domain, urgency, links, sensitive-information requests). It is labelled as a prediction, not a confirmed verdict.
 
 ## Technology stack
 | Layer | Technology |
@@ -43,7 +48,10 @@ Administrators launch realistic simulated phishing campaigns. The system tracks 
 | Machine learning | Python, Flask, scikit-learn, pandas |
 
 ## Machine learning
-- **Email phishing classifier:** TF-IDF (word 1–2 grams) + logistic regression. 96.4% accuracy and F1 0.96 on held-out synthetic test data.
+- **Email phishing classifier:** TF-IDF (word 1–2 grams) + logistic regression.
+  - Held-out synthetic test set: accuracy 96.4%, precision 95.4%, recall 97.5%, F1 0.96, ROC-AUC 0.97.
+  - **Separate hand-written external test set:** accuracy 88%, precision 81%, recall 100%, ROC-AUC 0.99.
+  - The drop on the external set is reported honestly as a generalisation limit.
 - **Employee risk model:** logistic regression on behavioural features (open, click, submit, report and false-report rates; training completion; quiz average). It outputs a 0–100 score plus each factor's contribution. If the ML service is unavailable, a rule-based model takes over.
 - Both models are trained on generated (synthetic) data. They can be retrained on a real phishing-email corpus.
 
@@ -54,11 +62,25 @@ Admin creates campaign → simulation delivered to inboxes → employee reports 
 ## Security & ethics
 - Simulations go to the in-app inbox only; no real email is sent.
 - Simulated login pages **never read or store what the user types**. An automated test checks this.
-- Passwords hashed with bcrypt; JWT sessions; role-based access control; rate-limited login; parameterised SQL.
+- Secrets come from environment variables, with no default JWT secret.
+- Passwords are hashed with bcrypt. Sessions use JWT (HS256).
+- Strict role-based access control with logging of forbidden attempts.
+- Schema validation on every write endpoint; a CORS allow-list; rate-limited login.
+- Helmet with a strict CSP; parameterised SQL; central error handling with request IDs; an audit log.
 - All brands in the templates are fictional.
 
 ## Testing
-8 automated API integration tests cover authentication, role-based access, hiding the phishing verdict until the user acts, the guarantee that typed credentials are never stored, the campaign lifecycle, the ML fallback, quiz grading and the email analyzer. All pass.
+14 automated API integration tests, all passing. They cover:
+- authentication and role-based access
+- input validation
+- hiding the phishing verdict until the user acts
+- the guarantee that typed credentials are never stored
+- the campaign lifecycle and adaptive level assignment
+- spear-phishing personalisation
+- the pre/post comparison, department analytics and the evaluation dashboard
+- the awareness history, the ML fallback, quiz grading and the email analyzer
+
+Results are exported as JUnit XML and shown on the Project Evaluation page.
 
 ## How to run
 Requirements: Node.js 22.5+ and Python 3.10+.
@@ -70,7 +92,7 @@ npm run dev        # opens http://localhost:5173
 Demo logins: **admin@acme-corp.com / Admin@123** · **aarav.sharma@acme-corp.com / Password@123**
 
 ## Expected outcome
-A security-aware workforce whose click rate falls over time while its report rate rises. The seeded demo data illustrates this: across five simulated campaigns, the click rate falls from about 38% to 17%. This demo data is synthetic, not measured results.
+A security-aware workforce whose click rate falls over time while its report rate rises. The seeded demo data illustrates this: for the same 24 employees, the click rate falls from 37.5% to 4.2% and the report rate rises from 0% to 50% between the baseline and the latest campaign. This demo data is synthetic, not measured results.
 
 ## Future scope
-Real SMTP delivery, Outlook/Gmail report-button add-ins, Azure AD / Google Workspace sync and SSO, SMS (smishing) and voice (vishing) simulations, AI-generated templates, adaptive difficulty per employee.
+Real SMTP delivery, Outlook/Gmail report-button add-ins, Azure AD / Google Workspace sync and SSO, SMS (smishing) and voice (vishing) simulations, AI-generated templates, randomised control groups to measure training impact causally, training on public phishing corpora, and transformer models with SHAP explanations.

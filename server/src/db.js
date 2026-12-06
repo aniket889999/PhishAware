@@ -49,6 +49,7 @@ export function migrate() {
     target_department TEXT,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','scheduled','active','completed')),
     auto_assign_training INTEGER NOT NULL DEFAULT 1,
+    adaptive INTEGER NOT NULL DEFAULT 0,
     scheduled_at TEXT,
     launched_at TEXT,
     completed_at TEXT,
@@ -63,6 +64,7 @@ export function migrate() {
     template_id INTEGER NOT NULL REFERENCES templates(id),
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     is_phish INTEGER NOT NULL,
+    sim_level TEXT,
     sent_at TEXT NOT NULL,
     opened_at TEXT,
     clicked_at TEXT,
@@ -108,6 +110,8 @@ export function migrate() {
     PRIMARY KEY (user_id, module_id)
   );
 
+  CREATE INDEX IF NOT EXISTS idx_progress_user ON progress(user_id);
+
   CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     actor_id INTEGER,
@@ -116,6 +120,10 @@ export function migrate() {
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   `);
+  // Lightweight migrations for databases created by earlier versions.
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  if (!cols('campaigns').includes('adaptive')) db.exec('ALTER TABLE campaigns ADD COLUMN adaptive INTEGER NOT NULL DEFAULT 0');
+  if (!cols('emails').includes('sim_level')) db.exec('ALTER TABLE emails ADD COLUMN sim_level TEXT');
 }
 
 export const all = (sql, ...p) => db.prepare(sql).all(...p);

@@ -66,8 +66,11 @@ export function seed({ reset = false } = {}) {
       const emails = all('SELECT * FROM emails WHERE campaign_id=?', cid);
       const start = new Date(daysAgo(h.d, 9)).getTime();
       const ts = (m) => new Date(start + m * 60000).toISOString();
+      const launchAt = daysAgo(h.d, 9);
       for (const e of emails) {
-        const p = Math.min(0.9, propensity.get(e.user_id) * h.lift);
+        // Employees who completed training before this launch are noticeably less likely to click.
+        const trained = get("SELECT COUNT(*) n FROM progress WHERE user_id=? AND status='completed' AND completed_at <= ?", e.user_id, launchAt).n;
+        const p = Math.min(0.9, propensity.get(e.user_id) * h.lift * (trained ? 0.6 : 1));
         if (rng() < 0.85) {
           const tOpen = 3 + rng() * 900;
           let cur = recordAction(e, 'opened', ts(tOpen));
@@ -80,6 +83,14 @@ export function seed({ reset = false } = {}) {
         }
       }
       run("UPDATE campaigns SET status='completed', completed_at=? WHERE id=?", daysAgo(h.d - 7), cid);
+      // Roughly two thirds of employees finish remediation 2–12 days after it is assigned.
+      for (const pr of all("SELECT * FROM progress WHERE status != 'completed' AND assigned_at >= ?", launchAt)) {
+        if (rng() < 0.65) {
+          const done = new Date(new Date(pr.assigned_at).getTime() + (2 + rng() * 10) * 86400000).toISOString();
+          run("UPDATE progress SET status='completed', score=?, attempts=1, completed_at=? WHERE user_id=? AND module_id=?",
+            Math.round(60 + rng() * 40), done, pr.user_id, pr.module_id);
+        }
+      }
     }
 
     // Legitimate decoys in every inbox — reporting these counts as a false positive.
@@ -93,17 +104,14 @@ export function seed({ reset = false } = {}) {
       });
     }
 
-    // Complete part of the assigned training to show progress.
-    for (const p of all('SELECT * FROM progress')) {
-      const roll = rng();
-      if (roll < 0.6) run("UPDATE progress SET status='completed', score=?, attempts=1, completed_at=? WHERE user_id=? AND module_id=?",
-        Math.round(60 + rng() * 40), daysAgo(Math.floor(rng() * 25)), p.user_id, p.module_id);
-      else if (roll < 0.8) run("UPDATE progress SET status='in_progress' WHERE user_id=? AND module_id=?", p.user_id, p.module_id);
+    // Some of the still-open training is under way.
+    for (const p of all("SELECT * FROM progress WHERE status='assigned'")) {
+      if (rng() < 0.4) run("UPDATE progress SET status='in_progress' WHERE user_id=? AND module_id=?", p.user_id, p.module_id);
     }
     // Everyone gets the onboarding module.
     const core = get("SELECT id FROM modules WHERE slug='reporting-response'");
     for (const e of employees) {
-      run(`INSERT OR IGNORE INTO progress (user_id, module_id, status, assigned_reason) VALUES (?,?, 'assigned', 'Annual security awareness requirement')`, e.id, core.id);
+      run(`INSERT OR IGNORE INTO progress (user_id, module_id, status, assigned_reason, assigned_at) VALUES (?,?, 'assigned', 'Annual security awareness requirement', ?)`, e.id, core.id, daysAgo(10));
     }
   });
 
@@ -125,6 +133,11 @@ export function seed({ reset = false } = {}) {
       }
     }
   });
+
+  // A ready-to-launch adaptive campaign: each employee gets a lure matched to their level.
+  run(`INSERT INTO campaigns (name, description, template_id, status, adaptive, created_by) VALUES (?,?,?, 'draft', 1, ?)`,
+    'January Adaptive Simulation', 'Per-employee difficulty chosen from recent performance (Beginner / Intermediate / Advanced).',
+    tpl('Parcel Delivery Failed').id, admin.id);
   return true;
 }
 

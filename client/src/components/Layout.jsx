@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Send, Users, FileText, GraduationCap, BarChart3, ScanSearch, Inbox, Trophy, LogOut, ShieldCheck, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Send, Users, FileText, GraduationCap, BarChart3, ScanSearch, Inbox, Trophy, LogOut, ShieldCheck, Menu, X, GitCompareArrows, Building2, FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../auth';
 import { Avatar, cx } from './ui';
@@ -14,7 +14,10 @@ const NAV = {
     { to: '/admin/templates', label: 'Templates', icon: FileText },
     { to: '/admin/training', label: 'Training', icon: GraduationCap },
     { section: 'Insights' },
+    { to: '/admin/comparison', label: 'Pre/Post Comparison', icon: GitCompareArrows },
+    { to: '/admin/departments', label: 'Department Analytics', icon: Building2 },
     { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
+    { to: '/admin/evaluation', label: 'Project Evaluation', icon: FlaskConical },
     { to: '/admin/analyzer', label: 'Email Analyzer', icon: ScanSearch },
   ],
   employee: [

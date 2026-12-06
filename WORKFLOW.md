@@ -98,9 +98,17 @@ flowchart LR
 3. **Employees:** search and filter by risk level, view an employee's factors and history, and **bulk-assign training**.
 4. **Reports:** export the **employee risk register** and **campaign performance** as CSV, and view the **audit log** (useful for ISO 27001, SOC 2 and PCI-DSS evidence).
 
+5. **Pre/Post Comparison:** compares the same employees across a baseline and a follow-up campaign, using point-in-time risk snapshots.
+6. **Department Analytics:** department comparison, the highest-risk department, and a department × month heatmap.
+7. **Project Evaluation:** model metrics on held-out and external test sets, confusion matrices, ROC curves, test results and security status.
+
 ## Step 10: Continuous improvement loop
 1. Admin finds high-risk departments and individuals.
-2. Launches targeted, harder campaigns for them.
+2. Launches an **adaptive campaign**: each employee's last 4 simulations decide their next level.
+   - **Beginner:** simple lures. Employees who clicked at least half of their recent simulations, or recently submitted data, go here.
+   - **Intermediate:** fake logins and attachments.
+   - **Advanced:** spear-phishing. Employees with no clicks and a report rate of at least 50% go here.
+   - Employees with 2 or more failures also get extra beginner training automatically.
 3. Employees train and report more → click rate falls and report rate rises.
 4. The trend chart shows the improvement, and the cycle repeats every month or quarter.
 

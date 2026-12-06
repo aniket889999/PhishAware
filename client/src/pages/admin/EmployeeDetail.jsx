@@ -2,7 +2,8 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, MousePointerClick, Flag, KeyRound, Mail, GraduationCap, Cpu, TrendingUp, TrendingDown } from 'lucide-react';
 import { useFetch } from '../../useFetch';
 import { fmtDate } from '../../api';
-import { Card, Spinner, ErrorBox, RiskGauge, Avatar, Badge, Stat, Empty, RiskBadge } from '../../components/ui';
+import { Card, Spinner, ErrorBox, RiskGauge, Avatar, Badge, Stat, Empty, RiskBadge, LevelBadge } from '../../components/ui';
+import RiskHistory from '../../components/RiskHistory';
 
 export function RiskFactors({ factors }) {
   const max = Math.max(...factors.map((f) => Math.abs(f.impact)), 0.01);
@@ -55,11 +56,21 @@ export default function EmployeeDetail() {
             <Stat label="Reported" value={r.counts.reported} icon={Flag} tone="emerald" />
             <Stat label="Training" value={`${r.counts.completed}/${r.counts.assigned}`} icon={GraduationCap} tone="indigo" />
           </div>
+          <div className="grid gap-4 md:grid-cols-5">
+            <Card className="md:col-span-3" title="Risk over time" subtitle="Score one week after each simulation">
+              <RiskHistory points={u.risk_history} metric="risk" height="h-48" />
+            </Card>
+            <Card className="md:col-span-2" title="Next simulation level" subtitle="Adaptive difficulty">
+              <LevelBadge level={u.simulation.level} />
+              <p className="mt-3 text-sm text-slate-600">{u.simulation.reason}</p>
+              <p className="mt-3 text-xs text-slate-400">Based on the last {u.simulation.recent.n} simulations: {u.simulation.recent.fails} clicked, {u.simulation.recent.reports} reported.</p>
+            </Card>
+          </div>
           <Card title="Simulation history" pad={false}>
             {!u.history.length ? <Empty title="No simulations yet" /> : (
-              <table className="w-full"><thead className="bg-slate-50/60"><tr><th className="th">Date</th><th className="th">Campaign</th><th className="th">Type</th><th className="th">Outcome</th></tr></thead>
+              <table className="w-full"><thead className="bg-slate-50/60"><tr><th className="th">Date</th><th className="th">Campaign</th><th className="th">Type</th><th className="th">Level</th><th className="th">Outcome</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">{u.history.map((h) => (
-                  <tr key={h.id}><td className="td text-slate-500">{fmtDate(h.sent_at)}</td><td className="td font-medium text-slate-800">{h.campaign}</td><td className="td text-xs text-slate-500">{h.category}</td><td className="td"><Outcome h={h} /></td></tr>
+                  <tr key={h.id}><td className="td text-slate-500">{fmtDate(h.sent_at)}</td><td className="td font-medium text-slate-800">{h.campaign}</td><td className="td text-xs text-slate-500">{h.category}</td><td className="td">{h.sim_level ? <LevelBadge level={h.sim_level} /> : <span className="text-xs text-slate-400">Fixed</span>}</td><td className="td"><Outcome h={h} /></td></tr>
                 ))}</tbody></table>
             )}
           </Card>

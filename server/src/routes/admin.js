@@ -2,14 +2,22 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { all, get, run, parseJson } from '../db.js';
 import { requireAuth, requireRole } from '../lib/auth.js';
-import { scoreUsers, getMlStatus } from '../lib/risk.js';
+import { scoreUsers, getMlStatus, riskHistory } from '../lib/risk.js';
 import { funnel, campaignStats, trend, trainingSummary, medianMinutes, pct } from '../lib/stats.js';
 import { launchCampaign, simulateResponses, assignTraining, audit, campaignTargets } from '../lib/sim.js';
+import { validate, EMAIL_RE } from '../lib/validate.js';
+import { recommendLevels } from '../lib/adaptive.js';
 
 const r = Router();
 r.use(requireAuth, requireRole('admin'));
 
 const INDUSTRY_BASELINE_PPP = 33.2; // vendor-reported untrained baseline (KnowBe4 PIB 2026)
+
+const levelCounts = (ids) => {
+  const out = { Beginner: 0, Intermediate: 0, Advanced: 0 };
+  for (const v of recommendLevels(ids).values()) out[v.level]++;
+  return out;
+};
 
 const tplOut = (t) => t && { ...t, red_flags: parseJson(t.red_flags, []) };
 
@@ -65,11 +73,20 @@ r.get('/campaigns', (_req, res) => {
 });
 
 r.post('/campaigns', (req, res) => {
-  const { name, description, template_id, target_department, auto_assign_training = true, launch_now = false } = req.body || {};
-  if (!name?.trim() || !template_id) return res.status(400).json({ error: 'Name and template are required' });
+  const { name, description, template_id, target_department, auto_assign_training, adaptive, launch_now } = validate(req.body, {
+    name: { type: 'string', required: true, min: 3, max: 120, label: 'Campaign name' },
+    description: { type: 'string', max: 1000 },
+    template_id: { type: 'int', required: true, min: 1, label: 'Template' },
+    target_department: { type: 'string', max: 80 },
+    auto_assign_training: { type: 'bool', default: true },
+    adaptive: { type: 'bool', default: false },
+    launch_now: { type: 'bool', default: false },
+  });
+  if (target_department && !get("SELECT 1 FROM users WHERE role='employee' AND department=?", target_department))
+    return res.status(400).json({ error: 'Unknown department' });
   if (!get('SELECT id FROM templates WHERE id=?', template_id)) return res.status(400).json({ error: 'Unknown template' });
-  const out = run(`INSERT INTO campaigns (name, description, template_id, target_department, auto_assign_training, created_by) VALUES (?,?,?,?,?,?)`,
-    name.trim(), description || null, template_id, target_department || null, auto_assign_training ? 1 : 0, req.user.id);
+  const out = run(`INSERT INTO campaigns (name, description, template_id, target_department, auto_assign_training, adaptive, created_by) VALUES (?,?,?,?,?,?,?)`,
+    name, description || null, template_id, target_department || null, auto_assign_training ? 1 : 0, adaptive ? 1 : 0, req.user.id);
   const id = Number(out.lastInsertRowid);
   audit(req.user.id, 'campaign.create', { id, name });
   if (launch_now) {
@@ -81,8 +98,9 @@ r.post('/campaigns', (req, res) => {
 r.get('/campaigns/:id', (req, res) => {
   const c = get(`SELECT c.*, u.name created_by_name FROM campaigns c LEFT JOIN users u ON u.id=c.created_by WHERE c.id=?`, req.params.id);
   if (!c) return res.status(404).json({ error: 'Not found' });
-  const recipients = all(`SELECT e.id, e.sent_at, e.opened_at, e.clicked_at, e.submitted_at, e.reported_at, u.id user_id, u.name, u.email, u.department
-                          FROM emails e JOIN users u ON u.id=e.user_id WHERE e.campaign_id=? ORDER BY u.name`, c.id);
+  const recipients = all(`SELECT e.id, e.sent_at, e.opened_at, e.clicked_at, e.submitted_at, e.reported_at, e.sim_level, t.name template, t.difficulty,
+                          u.id user_id, u.name, u.email, u.department
+                          FROM emails e JOIN users u ON u.id=e.user_id JOIN templates t ON t.id=e.template_id WHERE e.campaign_id=? ORDER BY u.name`, c.id);
   const timeline = all(`SELECT type, strftime('%Y-%m-%dT%H:00', created_at) hour, COUNT(*) n FROM events WHERE campaign_id=? AND type IN ('opened','clicked','submitted','reported')
                         GROUP BY type, hour ORDER BY hour`, c.id);
   const depts = all(`SELECT u.department, COUNT(*) sent, SUM(e.clicked_at IS NOT NULL) clicked, SUM(e.reported_at IS NOT NULL) reported
@@ -93,6 +111,10 @@ r.get('/campaigns/:id', (req, res) => {
     template: tplOut(get('SELECT * FROM templates WHERE id=?', c.template_id)),
     target_count: c.status === 'draft' ? campaignTargets(c).length : recipients.length,
     stats: campaignStats(c.id), recipients, timeline, departments: depts,
+    levels: c.adaptive ? all(`SELECT sim_level level, COUNT(*) sent, SUM(clicked_at IS NOT NULL) clicked, SUM(reported_at IS NOT NULL) reported
+                              FROM emails WHERE campaign_id=? GROUP BY sim_level ORDER BY MIN(template_id)`, c.id)
+      .map((l) => ({ ...l, click_rate: pct(l.clicked, l.sent), report_rate: pct(l.reported, l.sent) })) : null,
+    preview_levels: c.adaptive && c.status === 'draft' ? levelCounts(campaignTargets(c).map((t) => t.id)) : null,
   });
 });
 
@@ -130,12 +152,24 @@ r.get('/templates', (_req, res) => {
 });
 
 r.post('/templates', (req, res) => {
-  const t = req.body || {};
-  for (const k of ['name', 'category', 'sender_name', 'sender_email', 'subject', 'body'])
-    if (!t[k]?.toString().trim()) return res.status(400).json({ error: `${k} is required` });
+  const t = validate(req.body, {
+    name: { type: 'string', required: true, max: 120 },
+    category: { type: 'string', required: true, enum: ['Credential Harvesting', 'Business Email Compromise', 'Malicious Link', 'Malicious Attachment', 'Spear Phishing', 'Legitimate'] },
+    difficulty: { type: 'int', min: 1, max: 3, default: 2 },
+    is_phish: { type: 'bool', default: true },
+    sender_name: { type: 'string', required: true, max: 120 },
+    sender_email: { type: 'string', required: true, max: 254, pattern: EMAIL_RE, label: 'Sender email' },
+    subject: { type: 'string', required: true, max: 200 },
+    body: { type: 'string', required: true, max: 5000 },
+    link_text: { type: 'string', max: 120 },
+    display_url: { type: 'string', max: 300 },
+    landing_type: { type: 'string', enum: ['click', 'credential', 'attachment', 'none'], default: 'click' },
+    red_flags: { type: 'array', max: 12, default: [] },
+  });
+  t.red_flags = t.red_flags.filter((f) => f && typeof f.label === 'string').map((f) => ({ label: f.label.slice(0, 80), detail: String(f.detail || '').slice(0, 300) }));
   const out = run(`INSERT INTO templates (name,category,difficulty,is_phish,sender_name,sender_email,subject,body,link_text,display_url,landing_type,red_flags)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    t.name, t.category, Number(t.difficulty) || 2, t.is_phish === false ? 0 : 1, t.sender_name, t.sender_email, t.subject, t.body,
+    t.name, t.category, t.difficulty, t.is_phish ? 1 : 0, t.sender_name, t.sender_email, t.subject, t.body,
     t.link_text || null, t.display_url || null, t.landing_type || 'click', JSON.stringify(t.red_flags || []));
   audit(req.user.id, 'template.create', { name: t.name });
   res.status(201).json(tplOut(get('SELECT * FROM templates WHERE id=?', out.lastInsertRowid)));
@@ -145,9 +179,10 @@ r.post('/templates', (req, res) => {
 r.get('/employees', async (_req, res) => {
   const scores = new Map((await scoreUsers()).map((s) => [s.id, s]));
   const rows = all("SELECT id, name, email, department, title, created_at FROM users WHERE role='employee' ORDER BY name");
+  const sim = recommendLevels(rows.map((u) => u.id));
   res.json(rows.map((u) => {
     const s = scores.get(u.id);
-    return { ...u, score: s.score, level: s.level, counts: s.counts, features: s.features };
+    return { ...u, score: s.score, level: s.level, counts: s.counts, features: s.features, sim_level: sim.get(u.id).level };
   }));
 });
 
@@ -156,8 +191,8 @@ r.get('/employees/:id', async (req, res) => {
   if (!u) return res.status(404).json({ error: 'Not found' });
   const [s] = await scoreUsers([u.id]);
   res.json({
-    ...u, risk: s,
-    history: all(`SELECT e.id, e.sent_at, e.opened_at, e.clicked_at, e.submitted_at, e.reported_at, c.name campaign, t.name template, t.category
+    ...u, risk: s, simulation: recommendLevels([u.id]).get(u.id), risk_history: await riskHistory(u.id),
+    history: all(`SELECT e.id, e.sim_level, e.sent_at, e.opened_at, e.clicked_at, e.submitted_at, e.reported_at, c.name campaign, t.name template, t.category
                   FROM emails e JOIN templates t ON t.id=e.template_id LEFT JOIN campaigns c ON c.id=e.campaign_id
                   WHERE e.user_id=? AND e.is_phish=1 ORDER BY e.sent_at DESC`, u.id),
     training: all(`SELECT m.slug, m.title, p.status, p.score, p.assigned_reason, p.assigned_at, p.completed_at FROM progress p JOIN modules m ON m.id=p.module_id WHERE p.user_id=? ORDER BY p.assigned_at DESC`, u.id),
@@ -165,18 +200,28 @@ r.get('/employees/:id', async (req, res) => {
 });
 
 r.post('/employees', (req, res) => {
-  const { name, email, department, title, password = 'Password@123' } = req.body || {};
-  if (!name?.trim() || !email?.includes('@')) return res.status(400).json({ error: 'Valid name and email required' });
+  const { name, email, department, title, password } = validate(req.body, {
+    name: { type: 'string', required: true, min: 2, max: 100, label: 'Name' },
+    email: { type: 'string', required: true, max: 254, pattern: EMAIL_RE, label: 'Email' },
+    department: { type: 'string', required: true, max: 80, label: 'Department' },
+    title: { type: 'string', max: 100 },
+    password: { type: 'string', min: 8, max: 200, default: 'Password@123', label: 'Password' },
+  });
   if (get('SELECT id FROM users WHERE email=?', email.toLowerCase())) return res.status(409).json({ error: 'Email already exists' });
   const out = run("INSERT INTO users (name,email,password_hash,role,department,title) VALUES (?,?,?, 'employee', ?, ?)",
-    name.trim(), email.toLowerCase().trim(), bcrypt.hashSync(password, 10), department || 'General', title || null);
+    name, email.toLowerCase(), bcrypt.hashSync(password, 10), department, title || null);
   assignTraining(Number(out.lastInsertRowid), 'phishing-101', 'New-hire onboarding');
   audit(req.user.id, 'employee.create', { email });
   res.status(201).json({ id: Number(out.lastInsertRowid) });
 });
 
 r.post('/training/assign', (req, res) => {
-  const { user_ids = [], slug, reason = 'Assigned by administrator' } = req.body || {};
+  const { user_ids, slug, reason } = validate(req.body, {
+    user_ids: { type: 'array', of: 'int', required: true, max: 1000, label: 'Employees' },
+    slug: { type: 'string', required: true, max: 60, pattern: /^[a-z0-9-]+$/, label: 'Module' },
+    reason: { type: 'string', max: 200, default: 'Assigned by administrator' },
+  });
+  if (!get('SELECT 1 FROM modules WHERE slug=?', slug)) return res.status(400).json({ error: 'Unknown module' });
   let n = 0;
   for (const id of user_ids) if (assignTraining(id, slug, reason)) n++;
   audit(req.user.id, 'training.assign', { slug, count: n });

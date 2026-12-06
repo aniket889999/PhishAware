@@ -9,7 +9,7 @@
     "build": "npm --prefix client run build",
     "start": "concurrently -n api,ml \"npm --prefix server start\" \"python3 ml/app.py\"",
     "seed": "npm --prefix server run seed",
-    "test": "node --test --no-warnings server/test/*.test.js"
+    "test": "node -e \"require('fs').mkdirSync('server/data',{recursive:true})\" && node --test --no-warnings --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=server/data/test-results.xml server/test/*.test.js"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

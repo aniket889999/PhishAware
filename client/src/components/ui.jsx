@@ -70,6 +70,12 @@ export function Badge({ children, tone = 'slate', className }) {
   return <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ring-current/15', t, className)}>{children}</span>;
 }
 
+export const LEVEL_TONE = { Beginner: 'sky', Intermediate: 'amber', Advanced: 'violet' };
+export function LevelBadge({ level }) {
+  if (!level) return <span className="text-xs text-slate-400">—</span>;
+  return <Badge tone={LEVEL_TONE[level]}><span className="flex gap-px">{[1, 2, 3].map((i) => <span key={i} className={cx('h-2 w-1 rounded-sm', i <= { Beginner: 1, Intermediate: 2, Advanced: 3 }[level] ? 'bg-current' : 'bg-current/20')} />)}</span>{level}</Badge>;
+}
+
 export const RISK_COLORS = { Low: '#12b76a', Medium: '#f79009', High: '#ef6820', Critical: '#f04438', Unassessed: '#98a2b3' };
 const RISK_TONE = { Low: 'emerald', Medium: 'amber', High: 'rose', Critical: 'rose', Unassessed: 'slate' };
 

@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import { ScanSearch, Loader2, AlertTriangle, ShieldCheck, ShieldAlert, Cpu, Sparkles } from 'lucide-react';
+import { ScanSearch, Loader2, AlertTriangle, ShieldCheck, ShieldAlert, Cpu, Sparkles, Info, AtSign, Timer, Link2, KeyRound } from 'lucide-react';
 import { api } from '../../api';
 import { Card, PageHeader, Badge, cx } from '../../components/ui';
+
+const GROUPS = [
+  ['sender', 'Suspicious sender domain', AtSign],
+  ['urgency', 'Urgent or threatening language', Timer],
+  ['links', 'Suspicious links or attachments', Link2],
+  ['sensitive', 'Requests for sensitive info or money', KeyRound],
+];
 
 const SAMPLES = [
   { label: 'Fake password reset', sender: 'it-support@acme-corp-helpdesk.net', subject: 'URGENT: Password expires in 1 hour', body: 'Dear user,\n\nYour password will expire in 1 hour. Verify your account immediately to avoid suspension:\nhttp://185.22.14.9/reset\n\nIT Team', url: '' },
@@ -47,14 +54,29 @@ export default function Analyzer() {
                   <div className="absolute inset-0 grid place-items-center"><div className="text-center"><div className="text-2xl font-semibold" style={{ color }}>{pct}%</div><div className="text-[10px] uppercase tracking-wide text-slate-400">phish risk</div></div></div>
                 </div>
                 <div>
-                  <div className="inline-flex items-center gap-2 text-xl font-semibold" style={{ color }}>{tone === 'emerald' ? <ShieldCheck /> : <ShieldAlert />}{res.verdict}</div>
+                  <div className="inline-flex items-center gap-2 text-xl font-semibold" style={{ color }}>{tone === 'emerald' ? <ShieldCheck /> : <ShieldAlert />}{res.verdict}<span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">prediction</span></div>
                   <div className="mt-2 flex items-center gap-1 text-xs text-slate-500"><Cpu size={12} /> Engine: {res.engine === 'ml+rules' ? `TF-IDF + logistic regression (${Math.round(res.model_probability * 100)}%) blended with rules` : 'Rule-based (ML service offline)'}</div>
                 </div>
               </div>
-              <h4 className="mb-2 mt-6 text-sm font-semibold text-slate-900">Red flags detected ({res.flags.length})</h4>
-              {!res.flags.length ? <p className="text-sm text-slate-500">No rule-based red flags found.</p> : (
-                <ul className="space-y-2">{res.flags.map((x) => <li key={x.label} className="flex gap-3 rounded-xl bg-rose-50/70 p-3 text-sm"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-500" /><div><span className="font-semibold text-slate-900">{x.label}</span><div className="break-all text-xs text-slate-600">{x.detail}</div></div></li>)}</ul>
-              )}
+              <div className="mt-5 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                <Info size={14} className="mt-0.5 shrink-0 text-slate-400" />
+                <span><b className="text-slate-800">Model prediction, not confirmed.</b> Only simulation results (where the platform knows the ground truth) or a security-team review confirm whether an email is phishing.</span>
+              </div>
+              <h4 className="mb-2 mt-6 text-sm font-semibold text-slate-900">Explainable indicators ({res.flags.length})</h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {GROUPS.map(([key, label, Icon]) => {
+                  const hits = res.flags.filter((f) => f.group === key);
+                  return (
+                    <div key={key} className={cx('rounded-xl border p-3', hits.length ? 'border-rose-200 bg-rose-50/70' : 'border-slate-200 bg-white')}>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <Icon size={15} className={hits.length ? 'text-rose-500' : 'text-slate-300'} />{label}
+                        <span className={cx('ml-auto text-xs font-medium', hits.length ? 'text-rose-600' : 'text-emerald-600')}>{hits.length ? `${hits.length} found` : 'None'}</span>
+                      </div>
+                      {hits.map((x) => <div key={x.label} className="mt-1.5 text-xs"><span className="font-medium text-slate-800">{x.label}</span><div className="break-all text-slate-600">{x.detail}</div></div>)}
+                    </div>
+                  );
+                })}
+              </div>
               {res.top_terms?.length > 0 && <>
                 <h4 className="mb-2 mt-5 text-sm font-semibold text-slate-900">Words that raised the model's score</h4>
                 <div className="flex flex-wrap gap-1.5">{res.top_terms.map((t) => <Badge key={t.term} tone="violet">{t.term}</Badge>)}</div>

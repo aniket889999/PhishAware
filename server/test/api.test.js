@@ -70,8 +70,9 @@ test('click + submit records events, assigns training, never stores typed data',
 
 test('campaign lifecycle: create → launch → simulate → complete', async () => {
   const t = await login('admin@acme-corp.com', 'Admin@123');
-  const c = (await j('/admin/campaigns', { method: 'POST', token: t, body: { name: 'T', template_id: 1, target_department: 'Finance' } })).body;
-  assert.equal((await j(`/admin/campaigns/${c.id}/launch`, { method: 'POST', token: t })).body.sent, 5);
+  const c = (await j('/admin/campaigns', { method: 'POST', token: t, body: { name: 'Test campaign', template_id: 1, target_department: 'Finance' } })).body;
+  const l = await j(`/admin/campaigns/${c.id}/launch`, { method: 'POST', token: t });
+  assert.equal(l.body.sent, 5, JSON.stringify(l));
   assert.equal((await j(`/admin/campaigns/${c.id}/launch`, { method: 'POST', token: t })).status, 400);
   await j(`/admin/campaigns/${c.id}/simulate`, { method: 'POST', token: t });
   const d = (await j(`/admin/campaigns/${c.id}`, { token: t })).body;
@@ -98,4 +99,64 @@ test('analyzer flags an obvious phish', async () => {
   const r = (await j('/tools/analyze', { method: 'POST', token: t, body: { sender: 'ceo@gmail.com', subject: 'urgent', body: 'buy gift cards, keep this between us', url: 'http://1.2.3.4/x' } })).body;
   assert.ok(r.probability > 0.5);
   assert.ok(r.flags.length >= 3);
+});
+
+test('write endpoints validate input and return 400', async () => {
+  const t = await login('admin@acme-corp.com', 'Admin@123');
+  assert.equal((await j('/admin/campaigns', { method: 'POST', token: t, body: { name: 'x' } })).status, 400);
+  assert.equal((await j('/admin/campaigns', { method: 'POST', token: t, body: { name: 'Valid', template_id: 1, target_department: 'Nowhere' } })).status, 400);
+  assert.equal((await j('/admin/employees', { method: 'POST', token: t, body: { name: 'A B', email: 'bad', department: 'IT' } })).status, 400);
+  assert.equal((await j('/auth/login', { method: 'POST', body: { email: 42 } })).status, 400);
+});
+
+test('adaptive campaign assigns each employee a level-matched template', async () => {
+  const t = await login('admin@acme-corp.com', 'Admin@123');
+  const a = (await j('/admin/adaptive', { token: t })).body;
+  assert.equal(a.employees.length, 24);
+  assert.equal(Object.values(a.distribution).reduce((x, y) => x + y, 0), 24);
+  const c = (await j('/admin/campaigns', { method: 'POST', token: t, body: { name: 'Adaptive T', template_id: 1, adaptive: true } })).body;
+  assert.equal((await j(`/admin/campaigns/${c.id}/launch`, { method: 'POST', token: t })).body.sent, 24);
+  const d = (await j(`/admin/campaigns/${c.id}`, { token: t })).body;
+  const want = { Beginner: 1, Intermediate: 2, Advanced: 3 };
+  for (const r of d.recipients) assert.equal(r.difficulty, want[r.sim_level]);
+  assert.ok(d.levels.length >= 1);
+});
+
+test('spear-phishing placeholders are personalised per recipient', async () => {
+  const t = await login('admin@acme-corp.com', 'Admin@123');
+  const spear = (await j('/admin/templates', { token: t })).body.find((x) => x.subject.includes('{{'));
+  const c = (await j('/admin/campaigns', { method: 'POST', token: t, body: { name: 'Spear T', template_id: spear.id, target_department: 'Finance', launch_now: true } })).body;
+  assert.equal(c.status, 'active');
+  const emp = (await j('/admin/employees', { token: t })).body.find((x) => x.department === 'Finance');
+  const et = await login(emp.email, 'Password@123');
+  const inbox = (await j('/me/inbox', { token: et })).body;
+  assert.ok(inbox.every((m) => !m.subject.includes('{{') && !m.preview.includes('{{')));
+});
+
+test('pre/post comparison uses a matched cohort and reports improvement', async () => {
+  const t = await login('admin@acme-corp.com', 'Admin@123');
+  const c = (await j('/admin/comparison', { token: t })).body;
+  assert.equal(c.cohort_size, 24);
+  const click = c.metrics.find((m) => m.key === 'click_rate');
+  assert.ok(click.after < click.before, 'click rate should fall after training');
+  assert.equal(c.employees.length, 24);
+});
+
+test('department analytics and evaluation dashboard respond', async () => {
+  const t = await login('admin@acme-corp.com', 'Admin@123');
+  const d = (await j('/admin/analytics/departments', { token: t })).body;
+  assert.equal(d.departments.length, 6);
+  assert.equal(d.highest_risk.department, d.departments[0].department);
+  assert.ok(d.months.length >= 4);
+  const ev = (await j('/admin/evaluation', { token: t })).body;
+  assert.ok(ev.security.length >= 8);
+  assert.ok(ev.platform.simulations > 0);
+});
+
+test('employee dashboard exposes awareness score, history and simulation level', async () => {
+  const t = await login('mia.taylor@acme-corp.com', 'Password@123');
+  const d = (await j('/me/dashboard', { token: t })).body;
+  assert.ok(['Beginner', 'Intermediate', 'Advanced'].includes(d.simulation.level));
+  assert.ok(d.awareness_history.length >= 4);
+  for (const p of d.awareness_history) assert.equal(p.awareness + p.risk, 100);
 });
