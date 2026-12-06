@@ -1,0 +1,99 @@
+import { Link } from 'react-router-dom';
+import { Inbox, Flag, MousePointerClick, GraduationCap, Star, ArrowRight, Lightbulb, Lock, MailWarning } from 'lucide-react';
+import { useFetch } from '../../useFetch';
+import { fmtDate } from '../../api';
+import { Card, Spinner, ErrorBox, RiskGauge, Stat, Badge, DynIcon, Progress, Empty, cx } from '../../components/ui';
+import { RiskFactors } from '../admin/EmployeeDetail';
+
+const TIPS = [
+  'Hover over every link before clicking — the real destination appears in the status bar.',
+  'Urgency is a tactic. Real IT teams never give you “2 hours” to verify a password.',
+  'Got an odd request from an executive? Call them on a number you already know.',
+  'Reporting a safe email costs nothing. Missing a phish can cost millions.',
+];
+
+export default function Dashboard() {
+  const { data: d, error, loading } = useFetch('/me/dashboard');
+  if (loading && !d) return <Spinner />;
+  if (error) return <ErrorBox error={error} />;
+  const r = d.risk;
+  const tip = TIPS[new Date().getDate() % TIPS.length];
+  return (
+    <>
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Hi {d.user.name.split(' ')[0]} 👋</h1>
+          <p className="mt-0.5 text-sm text-slate-500">Here's how you're doing as part of Acme's human firewall.</p>
+        </div>
+        {d.unread > 0 && <Link to="/app/inbox" className="btn-primary"><Inbox size={16} /> {d.unread} unread email{d.unread > 1 ? 's' : ''}</Link>}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Your risk score" subtitle="Lower is better · updated after every simulation">
+          <RiskGauge score={r.score} level={r.level} />
+          <div className="mt-5 grid grid-cols-2 gap-3 text-center text-xs">
+            <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{d.stats.click_rate}%</div><div className="text-slate-500">your click rate</div><div className="mt-0.5 text-[11px] text-slate-400">org avg {d.org.click_rate}%</div></div>
+            <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{d.stats.report_rate}%</div><div className="text-slate-500">your report rate</div><div className="mt-0.5 text-[11px] text-slate-400">org avg {d.org.report_rate}%</div></div>
+          </div>
+        </Card>
+        <div className="space-y-4 lg:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Stat label="Security points" value={d.points} icon={Star} tone="amber" sub={<Link to="/app/leaderboard" className="font-semibold text-brand-600">See leaderboard →</Link>} />
+            <Stat label="Phish reported" value={d.stats.reported} icon={Flag} tone="emerald" sub={`of ${d.stats.sent} simulations`} />
+            <Stat label="Links clicked" value={d.stats.clicked} icon={MousePointerClick} tone="rose" sub={d.stats.submitted ? `${d.stats.submitted} with data entered` : 'no data entered'} />
+          </div>
+          <Card title="What drives your score" subtitle="Explainable factors from the ML model">
+            <RiskFactors factors={r.factors} />
+          </Card>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card title="Your training" subtitle={`${d.training.completed}/${d.training.assigned} complete`} action={<Link to="/app/training" className="text-sm font-semibold text-brand-600">All modules</Link>} className="lg:col-span-2" pad={false}>
+          <div className="px-5 pt-4"><Progress value={d.training.completion_rate} tone="emerald" /></div>
+          {!d.assigned.length ? <Empty icon={GraduationCap} title="You're all caught up!">No pending training. Explore optional modules to earn more points.</Empty> : (
+            <ul className="divide-y divide-slate-100 p-2">
+              {d.assigned.map((m) => (
+                <li key={m.slug}><Link to={`/app/training/${m.slug}`} className="flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600"><DynIcon name={m.icon} size={18} /></div>
+                  <div className="min-w-0 flex-1"><div className="text-sm font-semibold text-slate-900">{m.title}</div><div className="truncate text-xs text-slate-500">{m.assigned_reason} · {m.duration_min} min</div></div>
+                  <Badge tone={m.status === 'in_progress' ? 'amber' : 'indigo'}>{m.status === 'in_progress' ? 'Continue' : 'Start'}</Badge><ArrowRight size={16} className="text-slate-400" />
+                </Link></li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <div className="space-y-4">
+          <Card title="Badges">
+            <div className="grid grid-cols-5 gap-2">
+              {d.badges.map((b) => (
+                <div key={b.id} title={`${b.name}: ${b.desc}`} className={cx('flex flex-col items-center gap-1 text-center', !b.earned && 'opacity-40 grayscale')}>
+                  <div className={cx('grid h-11 w-11 place-items-center rounded-full', b.earned ? 'bg-gradient-to-br from-amber-300 to-orange-500 text-white shadow-md shadow-orange-500/30' : 'bg-slate-100 text-slate-400')}>{b.earned ? <DynIcon name={b.icon} size={18} /> : <Lock size={16} />}</div>
+                  <span className="text-[10px] font-semibold leading-tight text-slate-600">{b.name}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <div className="card fade-up bg-gradient-to-br from-brand-600 to-violet-600 p-5 text-white">
+            <div className="flex items-center gap-2 text-sm font-semibold text-brand-100"><Lightbulb size={16} /> Tip of the day</div>
+            <p className="mt-2 text-sm leading-relaxed">{tip}</p>
+          </div>
+        </div>
+      </div>
+
+      <Card className="mt-4" title="Recent simulation results" subtitle="Simulations you've acted on, or that have closed" pad={false}>
+        {!d.history.length ? <Empty icon={MailWarning} title="No results yet" /> : (
+          <ul className="divide-y divide-slate-100">
+            {d.history.map((h, i) => (
+              <li key={i} className="flex items-center gap-3 px-5 py-3 text-sm">
+                <span className="w-24 text-xs text-slate-400">{fmtDate(h.sent_at)}</span>
+                <span className="flex-1 font-medium text-slate-800">{h.name} <span className="text-xs font-normal text-slate-500">· {h.category}</span></span>
+                {h.submitted_at ? <Badge tone="rose">Entered data</Badge> : h.clicked_at ? <Badge tone="rose">Clicked</Badge> : h.reported_at ? <Badge tone="emerald">Reported ✓</Badge> : <Badge>Didn't engage</Badge>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}

@@ -1,0 +1,137 @@
+// Seeds a realistic demo organisation: 1 admin, 24 employees, templates, training,
+// 5 historical campaigns showing improvement over time, and 1 live campaign.
+import bcrypt from 'bcryptjs';
+import fs from 'node:fs';
+import { db, DB_PATH, migrate, run, get, all, tx } from './db.js';
+import { TEMPLATES, MODULES, EMPLOYEES } from './lib/content.js';
+import { newToken, logEvent, recordAction, launchCampaign } from './lib/sim.js';
+
+export function seed({ reset = false } = {}) {
+  if (reset) {
+    db.exec(`DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS progress; DROP TABLE IF EXISTS events;
+             DROP TABLE IF EXISTS emails; DROP TABLE IF EXISTS campaigns; DROP TABLE IF EXISTS modules;
+             DROP TABLE IF EXISTS templates; DROP TABLE IF EXISTS users;`);
+  }
+  migrate();
+  if (get('SELECT COUNT(*) n FROM users').n > 0) return false;
+
+  // Deterministic RNG so the demo looks the same on every machine.
+  let s = 42;
+  const rng = () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
+
+  const adminHash = bcrypt.hashSync('Admin@123', 10);
+  const empHash = bcrypt.hashSync('Password@123', 10);
+
+  tx(() => {
+    run("INSERT INTO users (name,email,password_hash,role,department,title) VALUES (?,?,?,?,?,?)",
+      'Security Admin', 'admin@acme-corp.com', adminHash, 'admin', 'IT Security', 'Security Awareness Lead');
+    for (const [name, dept, title] of EMPLOYEES) {
+      const email = name.toLowerCase().replace(/\s+/g, '.') + '@acme-corp.com';
+      run('INSERT INTO users (name,email,password_hash,role,department,title) VALUES (?,?,?,?,?,?)', name, email, empHash, 'employee', dept, title);
+    }
+    for (const t of TEMPLATES) {
+      run(`INSERT INTO templates (name,category,difficulty,is_phish,sender_name,sender_email,subject,body,link_text,display_url,landing_type,red_flags)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        t.name, t.category, t.difficulty, t.is_phish ?? 1, t.sender_name, t.sender_email, t.subject, t.body,
+        t.link_text, t.display_url, t.landing_type, JSON.stringify(t.red_flags));
+    }
+    for (const m of MODULES) {
+      run('INSERT INTO modules (slug,title,summary,level,duration_min,icon,sections,quiz) VALUES (?,?,?,?,?,?,?,?)',
+        m.slug, m.title, m.summary, m.level, m.duration_min, m.icon, JSON.stringify(m.sections), JSON.stringify(m.quiz));
+    }
+  });
+
+  const employees = all("SELECT id, name FROM users WHERE role='employee'");
+  const tpl = (name) => get('SELECT * FROM templates WHERE name=?', name);
+  // Per-person susceptibility: a few habitual clickers, most average, some vigilant.
+  const propensity = new Map(employees.map((e, i) => [e.id, i % 7 === 0 ? 0.75 : i % 5 === 0 ? 0.08 : 0.25 + rng() * 0.35]));
+  const daysAgo = (d, h = 10) => { const x = new Date(); x.setDate(x.getDate() - d); x.setHours(h, 0, 0, 0); return x.toISOString(); };
+
+  const history = [
+    { name: 'Baseline: Password Expiry', t: 'Password Expiry Notice', d: 150, lift: 1.55 },
+    { name: 'Q3 Parcel Scam Wave', t: 'Parcel Delivery Failed', d: 120, lift: 1.2 },
+    { name: 'Finance BEC Drill', t: 'CEO Gift Card Request', d: 90, lift: 0.95, dept: 'Finance' },
+    { name: 'Shared Doc Lure', t: 'Shared Document — SignFlow', d: 60, lift: 0.7 },
+    { name: 'Security Alert Spoof', t: 'Security Alert — Unusual Sign-in', d: 30, lift: 0.45 },
+  ];
+
+  const admin = get("SELECT id FROM users WHERE role='admin'");
+  tx(() => {
+    for (const h of history) {
+      const t = tpl(h.t);
+      const r = run(`INSERT INTO campaigns (name, description, template_id, target_department, status, created_by, created_at) VALUES (?,?,?,?, 'draft', ?, ?)`,
+        h.name, `Historical simulation using "${t.name}".`, t.id, h.dept || null, admin.id, daysAgo(h.d + 2));
+      const cid = Number(r.lastInsertRowid);
+      launchCampaign(cid, daysAgo(h.d, 9));
+      const emails = all('SELECT * FROM emails WHERE campaign_id=?', cid);
+      const start = new Date(daysAgo(h.d, 9)).getTime();
+      const ts = (m) => new Date(start + m * 60000).toISOString();
+      for (const e of emails) {
+        const p = Math.min(0.9, propensity.get(e.user_id) * h.lift);
+        if (rng() < 0.85) {
+          const tOpen = 3 + rng() * 900;
+          let cur = recordAction(e, 'opened', ts(tOpen));
+          if (rng() < p) {
+            cur = recordAction(cur, 'clicked', ts(tOpen + 0.2 + rng() * 3));
+            if (t.landing_type === 'credential' && rng() < 0.55) recordAction(cur, 'submitted', ts(tOpen + 2 + rng() * 2));
+          } else if (rng() < Math.max(0.08, 0.6 - h.lift * 0.35)) {
+            recordAction(cur, 'reported', ts(tOpen + 1 + rng() * 30));
+          }
+        }
+      }
+      run("UPDATE campaigns SET status='completed', completed_at=? WHERE id=?", daysAgo(h.d - 7), cid);
+    }
+
+    // Legitimate decoys in every inbox — reporting these counts as a false positive.
+    const legit = all('SELECT * FROM templates WHERE is_phish = 0');
+    for (const e of employees) {
+      legit.forEach((t, i) => {
+        const at = daysAgo(1 + i * 3, 8 + i);
+        const r = run('INSERT INTO emails (token, campaign_id, template_id, user_id, is_phish, sent_at, opened_at) VALUES (?,?,?,?,?,?,?)',
+          newToken(), null, t.id, e.id, 0, at, i > 0 ? at : null);
+        logEvent({ emailId: Number(r.lastInsertRowid), userId: e.id, type: 'sent', at });
+      });
+    }
+
+    // Complete part of the assigned training to show progress.
+    for (const p of all('SELECT * FROM progress')) {
+      const roll = rng();
+      if (roll < 0.6) run("UPDATE progress SET status='completed', score=?, attempts=1, completed_at=? WHERE user_id=? AND module_id=?",
+        Math.round(60 + rng() * 40), daysAgo(Math.floor(rng() * 25)), p.user_id, p.module_id);
+      else if (roll < 0.8) run("UPDATE progress SET status='in_progress' WHERE user_id=? AND module_id=?", p.user_id, p.module_id);
+    }
+    // Everyone gets the onboarding module.
+    const core = get("SELECT id FROM modules WHERE slug='reporting-response'");
+    for (const e of employees) {
+      run(`INSERT OR IGNORE INTO progress (user_id, module_id, status, assigned_reason) VALUES (?,?, 'assigned', 'Annual security awareness requirement')`, e.id, core.id);
+    }
+  });
+
+  // A live campaign the demo employee can interact with.
+  const live = tpl('Payroll Bank Details Update');
+  const lr = run(`INSERT INTO campaigns (name, description, template_id, status, created_by) VALUES (?,?,?, 'draft', ?)`,
+    'December Payroll Phish (Live)', 'End-of-year payroll pretext — high difficulty.', live.id, admin.id);
+  const liveId = Number(lr.lastInsertRowid);
+  launchCampaign(liveId, daysAgo(0, 8));
+  const demo = get("SELECT id FROM users WHERE email='aarav.sharma@acme-corp.com'");
+  tx(() => {
+    const start = new Date(daysAgo(0, 8)).getTime();
+    for (const e of all('SELECT * FROM emails WHERE campaign_id=? AND user_id != ?', liveId, demo.id)) {
+      if (rng() < 0.55) {
+        let cur = recordAction(e, 'opened', new Date(start + rng() * 90 * 60000).toISOString());
+        const p = propensity.get(e.user_id) * 0.6;
+        if (rng() < p) cur = recordAction(cur, 'clicked', new Date(new Date(cur.opened_at).getTime() + 60000).toISOString());
+        else if (rng() < 0.45) recordAction(cur, 'reported', new Date(new Date(cur.opened_at).getTime() + 120000).toISOString());
+      }
+    }
+  });
+  return true;
+}
+
+if (process.argv[1] && process.argv[1].endsWith('seed.js')) {
+  seed({ reset: true });
+  console.log('Seeded demo data into', DB_PATH);
+  console.log('  Admin:    admin@acme-corp.com / Admin@123');
+  console.log('  Employee: aarav.sharma@acme-corp.com / Password@123');
+  void fs;
+}

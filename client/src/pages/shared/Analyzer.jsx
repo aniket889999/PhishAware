@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { ScanSearch, Loader2, AlertTriangle, ShieldCheck, ShieldAlert, Cpu, Sparkles } from 'lucide-react';
+import { api } from '../../api';
+import { Card, PageHeader, Badge, cx } from '../../components/ui';
+
+const SAMPLES = [
+  { label: 'Fake password reset', sender: 'it-support@acme-corp-helpdesk.net', subject: 'URGENT: Password expires in 1 hour', body: 'Dear user,\n\nYour password will expire in 1 hour. Verify your account immediately to avoid suspension:\nhttp://185.22.14.9/reset\n\nIT Team', url: '' },
+  { label: 'CEO gift-card scam', sender: 'ceo.daniel.brooks@gmail.com', subject: 'Are you available?', body: 'I need you to buy 5 gift cards for a client today. Keep this between us, I am in meetings. Send me the codes.', url: '' },
+  { label: 'Normal team email', sender: 'maya.chen@acme-corp.com', subject: 'Notes from today\'s standup', body: 'Hi team, thanks for a great sprint. Notes are in the shared folder and action items are on the team board.', url: 'https://intranet.acme-corp.com/notes' },
+];
+
+export default function Analyzer() {
+  const [f, setF] = useState({ sender: '', subject: '', body: '', url: '' });
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const run = async (e) => {
+    e?.preventDefault(); setBusy(true); setErr('');
+    try { setRes(await api('/tools/analyze', { method: 'POST', body: f })); } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
+  };
+  const pct = res ? Math.round(res.probability * 100) : 0;
+  const tone = pct >= 65 ? 'rose' : pct >= 35 ? 'amber' : 'emerald';
+  const color = { rose: '#e11d48', amber: '#f59e0b', emerald: '#10b981' }[tone];
+
+  return (
+    <>
+      <PageHeader icon={ScanSearch} title="Suspicious Email Analyzer" subtitle="Paste an email — an NLP model plus explainable rules estimate the phishing likelihood" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Email details" action={<div className="flex flex-wrap gap-1">{SAMPLES.map((s) => <button key={s.label} onClick={() => { setF(s); setRes(null); }} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200">{s.label}</button>)}</div>}>
+          <form onSubmit={run} className="space-y-3">
+            <div><label className="label">Sender address</label><input className="input font-mono text-xs" value={f.sender} onChange={(e) => setF({ ...f, sender: e.target.value })} placeholder="name@domain.com" /></div>
+            <div><label className="label">Subject</label><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></div>
+            <div><label className="label">Body</label><textarea className="input" rows={8} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} placeholder="Paste the email text…" /></div>
+            <div><label className="label">Link URL (hover target)</label><input className="input font-mono text-xs" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="https://…" /></div>
+            {err && <p className="text-sm text-rose-600">{err}</p>}
+            <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} Analyze email</button>
+          </form>
+        </Card>
+        <Card title="Analysis">
+          {!res ? (
+            <div className="grid h-full min-h-[320px] place-items-center text-center text-sm text-slate-400"><div><ScanSearch size={40} className="mx-auto mb-3 text-slate-300" />Results appear here. Try one of the samples.</div></div>
+          ) : (
+            <div className="fade-up">
+              <div className="flex items-center gap-5">
+                <div className="relative h-28 w-28 shrink-0">
+                  <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#f1f5f9" strokeWidth="3.5" /><circle cx="18" cy="18" r="15.5" fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${pct * 0.974} 100`} /></svg>
+                  <div className="absolute inset-0 grid place-items-center"><div className="text-center"><div className="text-2xl font-extrabold" style={{ color }}>{pct}%</div><div className="text-[10px] uppercase tracking-wide text-slate-400">phish risk</div></div></div>
+                </div>
+                <div>
+                  <div className="inline-flex items-center gap-2 text-xl font-bold" style={{ color }}>{tone === 'emerald' ? <ShieldCheck /> : <ShieldAlert />}{res.verdict}</div>
+                  <div className="mt-2 flex items-center gap-1 text-xs text-slate-500"><Cpu size={12} /> Engine: {res.engine === 'ml+rules' ? `TF-IDF + logistic regression (${Math.round(res.model_probability * 100)}%) blended with rules` : 'Rule-based (ML service offline)'}</div>
+                </div>
+              </div>
+              <h4 className="mb-2 mt-6 text-sm font-semibold text-slate-900">Red flags detected ({res.flags.length})</h4>
+              {!res.flags.length ? <p className="text-sm text-slate-500">No rule-based red flags found.</p> : (
+                <ul className="space-y-2">{res.flags.map((x) => <li key={x.label} className="flex gap-3 rounded-xl bg-rose-50/70 p-3 text-sm"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-500" /><div><span className="font-semibold text-slate-900">{x.label}</span><div className="break-all text-xs text-slate-600">{x.detail}</div></div></li>)}</ul>
+              )}
+              {res.top_terms?.length > 0 && <>
+                <h4 className="mb-2 mt-5 text-sm font-semibold text-slate-900">Words that raised the model's score</h4>
+                <div className="flex flex-wrap gap-1.5">{res.top_terms.map((t) => <Badge key={t.term} tone="violet">{t.term}</Badge>)}</div>
+              </>}
+              <p className="mt-6 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">This tool assists judgement — it doesn't replace it. When in doubt, report the email to the security team.</p>
+            </div>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
