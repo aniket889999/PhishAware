@@ -7,6 +7,7 @@ import { funnel, campaignStats, trend, trainingSummary, medianMinutes, pct } fro
 import { launchCampaign, simulateResponses, assignTraining, audit, campaignTargets } from '../lib/sim.js';
 import { validate, EMAIL_RE } from '../lib/validate.js';
 import { recommendLevels } from '../lib/adaptive.js';
+import { profilesFor, profileFor } from '../lib/profile.js';
 
 const r = Router();
 r.use(requireAuth, requireRole('admin'));
@@ -32,13 +33,25 @@ r.get('/overview', async (_req, res) => {
   }
   const deptRows = Object.entries(depts).map(([dept, list]) => {
     const f = funnel(`e.user_id IN (SELECT id FROM users WHERE department = ?)`, dept);
-    return { department: dept, employees: list.length, avg_risk: Math.round(list.reduce((a, b) => a + b.score, 0) / list.length),
-      click_rate: f.click_rate, report_rate: f.report_rate };
-  }).sort((a, b) => b.avg_risk - a.avg_risk);
+    const assessedHere = list.filter((x) => x.level !== 'Unassessed');
+    const lv = { Low: 0, Medium: 0, High: 0, Critical: 0, Unassessed: 0 };
+    list.forEach((x) => lv[x.level]++);
+    const avg = assessedHere.length ? Math.round(assessedHere.reduce((a, b) => a + b.score, 0) / assessedHere.length) : null;
+    return { department: dept, employees: list.length, avg_risk: avg, avg_awareness: avg == null ? null : 100 - avg,
+      click_rate: f.click_rate, report_rate: f.report_rate, ...lv };
+  }).sort((a, b) => (b.avg_risk ?? -1) - (a.avg_risk ?? -1));
 
   const levels = { Low: 0, Medium: 0, High: 0, Critical: 0 };
   assessed.forEach((s) => levels[s.level]++);
   const t = trend();
+  // Average awareness (100 − risk) of the whole workforce one week after each campaign, from point-in-time snapshots.
+  const now = new Date().toISOString();
+  const awarenessTrend = [];
+  for (const c of all("SELECT name, launched_at FROM campaigns WHERE launched_at IS NOT NULL AND adaptive=0 ORDER BY launched_at")) {
+    const week = new Date(new Date(c.launched_at).getTime() + 7 * 86400000).toISOString();
+    const snap = (await scoreUsers(null, week < now ? week : now)).filter((x) => x.level !== 'Unassessed');
+    if (snap.length) awarenessTrend.push({ name: c.name, date: c.launched_at.slice(0, 10), awareness: 100 - Math.round(snap.reduce((a, b) => a + b.score, 0) / snap.length), assessed: snap.length });
+  }
   const first = t[0]?.click_rate ?? 0;
   const last = t[t.length - 1]?.click_rate ?? 0;
 
@@ -46,6 +59,9 @@ r.get('/overview', async (_req, res) => {
     totals: {
       employees: users.size,
       active_campaigns: get("SELECT COUNT(*) n FROM campaigns WHERE status='active'").n,
+      completed_campaigns: get("SELECT COUNT(*) n FROM campaigns WHERE status='completed'").n,
+      assessed: assessed.length,
+      high_risk: assessed.filter((x) => x.level === 'High' || x.level === 'Critical').length,
       campaigns: get('SELECT COUNT(*) n FROM campaigns').n,
       simulations_sent: get('SELECT COUNT(*) n FROM emails WHERE is_phish=1').n,
     },
@@ -54,6 +70,8 @@ r.get('/overview', async (_req, res) => {
     baseline_ppp: INDUSTRY_BASELINE_PPP,
     improvement: first ? +(((first - last) / first) * 100).toFixed(1) : 0,
     avg_risk: assessed.length ? Math.round(assessed.reduce((a, b) => a + b.score, 0) / assessed.length) : 0,
+    avg_awareness: assessed.length ? 100 - Math.round(assessed.reduce((a, b) => a + b.score, 0) / assessed.length) : null,
+    awareness_trend: awarenessTrend,
     risk_levels: levels,
     trend: t,
     departments: deptRows,
@@ -73,22 +91,27 @@ r.get('/campaigns', (_req, res) => {
 });
 
 r.post('/campaigns', (req, res) => {
-  const { name, description, template_id, target_department, auto_assign_training, adaptive, launch_now } = validate(req.body, {
+  const { name, description, template_id, target_department, target_user_ids, auto_assign_training, adaptive, launch_now } = validate(req.body, {
     name: { type: 'string', required: true, min: 3, max: 120, label: 'Campaign name' },
     description: { type: 'string', max: 1000 },
     template_id: { type: 'int', required: true, min: 1, label: 'Template' },
     target_department: { type: 'string', max: 80 },
+    target_user_ids: { type: 'array', of: 'int', max: 1000, label: 'Selected employees' },
     auto_assign_training: { type: 'bool', default: true },
     adaptive: { type: 'bool', default: false },
     launch_now: { type: 'bool', default: false },
   });
   if (target_department && !get("SELECT 1 FROM users WHERE role='employee' AND department=?", target_department))
     return res.status(400).json({ error: 'Unknown department' });
-  if (!get('SELECT id FROM templates WHERE id=?', template_id)) return res.status(400).json({ error: 'Unknown template' });
-  const out = run(`INSERT INTO campaigns (name, description, template_id, target_department, auto_assign_training, adaptive, created_by) VALUES (?,?,?,?,?,?,?)`,
-    name, description || null, template_id, target_department || null, auto_assign_training ? 1 : 0, adaptive ? 1 : 0, req.user.id);
+  if (!get('SELECT id FROM templates WHERE id=? AND is_phish=1', template_id)) return res.status(400).json({ error: 'Unknown phishing template' });
+  const ids = [...new Set(target_user_ids || [])];
+  if (ids.length && get(`SELECT COUNT(*) n FROM users WHERE role='employee' AND id IN (${ids.map(() => '?').join(',')})`, ...ids).n !== ids.length)
+    return res.status(400).json({ error: 'Selected employees not found' });
+  const out = run(`INSERT INTO campaigns (name, description, template_id, target_department, target_user_ids, auto_assign_training, adaptive, created_by) VALUES (?,?,?,?,?,?,?,?)`,
+    name, description || null, template_id, ids.length ? null : target_department || null, ids.length ? JSON.stringify(ids) : null,
+    auto_assign_training ? 1 : 0, adaptive ? 1 : 0, req.user.id);
   const id = Number(out.lastInsertRowid);
-  audit(req.user.id, 'campaign.create', { id, name });
+  audit(req.user.id, 'campaign.create', { id, name, audience: ids.length ? `${ids.length} selected employees` : target_department || 'all employees', adaptive: !!adaptive });
   if (launch_now) {
     try { launchCampaign(id); audit(req.user.id, 'campaign.launch', { id }); } catch (e) { return res.status(400).json({ error: e.message }); }
   }
@@ -191,12 +214,27 @@ r.get('/employees/:id', async (req, res) => {
   if (!u) return res.status(404).json({ error: 'Not found' });
   const [s] = await scoreUsers([u.id]);
   res.json({
-    ...u, risk: s, simulation: recommendLevels([u.id]).get(u.id), risk_history: await riskHistory(u.id),
+    ...u, risk: s, simulation: recommendLevels([u.id]).get(u.id), risk_history: await riskHistory(u.id), profile: profileFor(u.id),
     history: all(`SELECT e.id, e.sim_level, e.sent_at, e.opened_at, e.clicked_at, e.submitted_at, e.reported_at, c.name campaign, t.name template, t.category
                   FROM emails e JOIN templates t ON t.id=e.template_id LEFT JOIN campaigns c ON c.id=e.campaign_id
                   WHERE e.user_id=? AND e.is_phish=1 ORDER BY e.sent_at DESC`, u.id),
     training: all(`SELECT m.slug, m.title, p.status, p.score, p.assigned_reason, p.assigned_at, p.completed_at FROM progress p JOIN modules m ON m.id=p.module_id WHERE p.user_id=? ORDER BY p.assigned_at DESC`, u.id),
   });
+});
+
+r.patch('/employees/:id', (req, res) => {
+  const u = get("SELECT id, name, department, title FROM users WHERE id=? AND role='employee'", req.params.id);
+  if (!u) return res.status(404).json({ error: 'Employee not found' });
+  const body = validate(req.body, {
+    name: { type: 'string', min: 2, max: 100, label: 'Name' },
+    department: { type: 'string', min: 1, max: 80, label: 'Department' },
+    title: { type: 'string', max: 100, label: 'Job title' },
+  });
+  const next = { name: body.name ?? u.name, department: body.department ?? u.department, title: body.title ?? u.title };
+  run('UPDATE users SET name=?, department=?, title=? WHERE id=?', next.name, next.department, next.title || null, u.id);
+  const changed = Object.keys(next).filter((k) => (next[k] || null) !== (u[k] || null));
+  audit(req.user.id, 'employee.update', { id: u.id, changed });
+  res.json({ ok: true, changed });
 });
 
 r.post('/employees', (req, res) => {
@@ -231,7 +269,38 @@ r.post('/training/assign', (req, res) => {
 r.get('/training', (_req, res) => {
   res.json(all(`SELECT m.id, m.slug, m.title, m.level, m.duration_min, m.icon, m.summary,
                 COUNT(p.user_id) assigned, SUM(p.status='completed') completed, ROUND(AVG(CASE WHEN p.status='completed' THEN p.score END)) avg_score
-                FROM modules m LEFT JOIN progress p ON p.module_id=m.id GROUP BY m.id ORDER BY m.id`));
+                FROM modules m LEFT JOIN progress p ON p.module_id=m.id GROUP BY m.id ORDER BY m.position, m.id`));
+});
+
+// ---------- Adaptive training needs ----------
+function trainingNeeds() {
+  const users = all("SELECT id, name, department FROM users WHERE role='employee' ORDER BY name");
+  const profiles = profilesFor(users.map((u) => u.id));
+  const modules = all('SELECT slug, title, level FROM modules ORDER BY position, id');
+  const byModule = Object.fromEntries(modules.map((m) => [m.slug, { ...m, employees: [] }]));
+  const employees = users.map((u) => {
+    const p = profiles.get(u.id);
+    for (const r of p.recommendations) byModule[r.slug]?.employees.push({ id: u.id, name: u.name, department: u.department, reason: r.reason, status: r.status });
+    return { ...u, weaknesses: p.weaknesses.filter((w) => !w.addressed).map((w) => w.label), strengths: p.strengths.map((x) => x.label),
+      recommendations: p.recommendations.map((r) => ({ slug: r.slug, title: r.title, status: r.status })) };
+  });
+  return { modules: Object.values(byModule).sort((a, b) => b.employees.length - a.employees.length), employees };
+}
+
+r.get('/training-needs', (_req, res) => res.json(trainingNeeds()));
+
+r.post('/training/assign-recommended', (req, res) => {
+  const { slug } = validate(req.body, { slug: { type: 'string', max: 60, pattern: /^[a-z0-9-]+$/ } });
+  const profiles = profilesFor(all("SELECT id FROM users WHERE role='employee'").map((u) => u.id));
+  let n = 0;
+  for (const [uid, p] of profiles) {
+    for (const rec of p.recommendations) {
+      if (slug && rec.slug !== slug) continue;
+      if (rec.status === 'not_started' || rec.status === 'completed') n += assignTraining(uid, rec.slug, `Recommended: ${rec.reason}`.slice(0, 200)) ? 1 : 0;
+    }
+  }
+  audit(req.user.id, 'training.assign_recommended', { slug: slug || 'all', count: n });
+  res.json({ ok: true, assigned: n });
 });
 
 r.get('/departments', (_req, res) => res.json(all("SELECT DISTINCT department FROM users WHERE role='employee' ORDER BY department").map((d) => d.department)));
@@ -268,6 +337,34 @@ r.get('/reports/campaigns.csv', (_req, res) => {
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename="phishaware-campaigns.csv"');
   res.send(lines.join('\n'));
+});
+
+const sendCsv = (res, filename, head, rows) => {
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send([head.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n'));
+};
+
+r.get('/reports/departments.csv', async (_req, res) => {
+  const scores = new Map((await scoreUsers()).map((x) => [x.id, x]));
+  const depts = all("SELECT department, GROUP_CONCAT(id) ids, COUNT(*) n FROM users WHERE role='employee' GROUP BY department ORDER BY department");
+  const rows = depts.map((d) => {
+    const ids = d.ids.split(',').map(Number);
+    const f = funnel(`e.user_id IN (${ids.join(',')})`);
+    const t = get(`SELECT COUNT(*) a, SUM(status='completed') c FROM progress WHERE user_id IN (${ids.join(',')})`);
+    const assessed = ids.map((i) => scores.get(i)).filter((x) => x.level !== 'Unassessed');
+    const avgRisk = assessed.length ? Math.round(assessed.reduce((a, b) => a + b.score, 0) / assessed.length) : '';
+    return [d.department, d.n, f.sent, f.click_rate, f.submit_rate, f.report_rate, pct(t.c || 0, t.a), avgRisk, avgRisk === '' ? '' : 100 - avgRisk,
+      assessed.filter((x) => x.level === 'High' || x.level === 'Critical').length];
+  });
+  sendCsv(res, 'phishaware-departments.csv', ['Department', 'Employees', 'Simulations', 'Click rate %', 'Submission rate %', 'Report rate %', 'Training completion %', 'Avg risk score', 'Avg awareness score', 'High/critical employees'], rows);
+});
+
+r.get('/reports/training.csv', (_req, res) => {
+  const rows = all(`SELECT u.name, u.email, u.department, m.title, p.status, p.score, p.attempts, p.assigned_reason, p.assigned_at, p.completed_at
+                    FROM progress p JOIN users u ON u.id=p.user_id JOIN modules m ON m.id=p.module_id WHERE u.role='employee' ORDER BY u.name, m.position`)
+    .map((x) => [x.name, x.email, x.department, x.title, x.status, x.score ?? '', x.attempts, x.assigned_reason, x.assigned_at, x.completed_at || '']);
+  sendCsv(res, 'phishaware-training.csv', ['Employee', 'Email', 'Department', 'Module', 'Status', 'Best quiz score %', 'Attempts', 'Reason', 'Assigned', 'Completed'], rows);
 });
 
 r.get('/audit', (_req, res) => {

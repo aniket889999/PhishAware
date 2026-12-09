@@ -52,6 +52,12 @@ export function behaviourFeatures(userIds = null, asOf = null) {
      FROM progress WHERE assigned_at <= ? GROUP BY user_id`, cut, cut, cut
   );
   const pm = new Map(prog.map((p) => [p.user_id, p]));
+  // Recent behaviour: click rate over each employee's last (up to) 3 phishing simulations before the cut-off.
+  const recent = new Map();
+  for (const e of all(`SELECT user_id, clicked_at FROM emails WHERE is_phish = 1 AND sent_at <= ? ORDER BY sent_at DESC`, cut)) {
+    const list = recent.get(e.user_id) || [];
+    if (list.length < 3) { list.push(e.clicked_at ? 1 : 0); recent.set(e.user_id, list); }
+  }
   return rows.map((r) => {
     const n = r.n_phish || 0;
     const p = pm.get(r.id) || { assigned: 0, completed: 0, quiz_avg: null };
@@ -67,17 +73,23 @@ export function behaviourFeatures(userIds = null, asOf = null) {
         false_report_rate: r.n_legit ? r.false_reports / r.n_legit : 0,
         training_completion: p.assigned ? p.completed / p.assigned : 0,
         quiz_avg: p.quiz_avg != null ? p.quiz_avg / 100 : 0,
+        recent_click_rate: recent.get(r.id)?.length ? recent.get(r.id).reduce((a, b) => a + b, 0) / recent.get(r.id).length : 0,
       },
     };
   });
 }
 
-// Fallback model — coefficients mirror ml/model defaults.
-const COEF = {
+// Rule-based fallback, used only when the ML service is unreachable. These are hand-set,
+// documented weights (not learned): a logistic function over the same 8 features as the ML model,
+// with the same sign for every feature as the trained model.
+//   risk = round(100 × 1 / (1 + e^-(−0.6 + Σ weight_k × feature_k)))
+export const COEF = {
   intercept: -0.6,
   click_rate: 3.2, submit_rate: 3.6, open_rate: 0.4, report_rate: -2.8,
-  training_completion: -1.3, quiz_avg: -0.9, false_report_rate: -0.2,
+  training_completion: -1.3, quiz_avg: -0.9, false_report_rate: -0.2, recent_click_rate: 1.5,
 };
+// With fewer than MIN_HISTORY resolved simulations a score is shown as provisional.
+export const MIN_HISTORY = 3;
 const LABELS = {
   click_rate: 'Clicks simulated phishing links',
   submit_rate: 'Submits credentials on fake pages',
@@ -86,6 +98,7 @@ const LABELS = {
   training_completion: 'Training completion',
   quiz_avg: 'Quiz performance',
   false_report_rate: 'Cautious reporting of safe emails',
+  recent_click_rate: 'Clicks in the last 3 simulations',
 };
 
 function fallbackScore(f) {
@@ -115,6 +128,7 @@ export async function scoreUsers(userIds = null, asOf = null) {
       level: x.features.n_phish === 0 ? 'Unassessed' : riskLevel(score),
       factors: r.factors,
       engine: mlMap.has(x.id) ? 'ml' : 'rules',
+      confidence: x.features.n_phish === 0 ? 'none' : x.features.n_phish < MIN_HISTORY ? 'provisional' : 'established',
     };
   });
 }

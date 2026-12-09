@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, XCircle, Trophy, RotateCcw, Clock, ChevronRight } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle, Trophy, RotateCcw, Clock, ChevronRight, AlertTriangle } from 'lucide-react';
 import { useFetch } from '../../useFetch';
 import { api } from '../../api';
 import { Card, Spinner, ErrorBox, DynIcon, Badge, Progress, cx } from '../../components/ui';
@@ -17,7 +17,14 @@ export default function Module() {
 
   const submit = async () => { setResult(await api(`/me/training/${slug}/quiz`, { method: 'POST', body: { answers } })); };
   const retry = () => { setAnswers([]); setResult(null); };
-  const s = m.sections[section];
+  // Learning path: objectives → content → worked example → warning signs → quiz.
+  const sections = [
+    ...(m.objectives?.length ? [{ heading: 'What you will learn', bullets: m.objectives }] : []),
+    ...m.sections,
+    ...(m.example ? [{ heading: 'Example', body: m.example, example: true }] : []),
+    ...(m.warning_signs?.length ? [{ heading: 'Warning signs to remember', bullets: m.warning_signs, warn: true }] : []),
+  ];
+  const s = sections[section];
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -34,13 +41,13 @@ export default function Module() {
 
       {phase === 'learn' && (
         <Card>
-          <div className="mb-4 flex items-center justify-between text-xs text-slate-500"><span>Section {section + 1} of {m.sections.length}</span><Progress value={((section + 1) / m.sections.length) * 100} className="ml-4 max-w-[200px]" /></div>
+          <div className="mb-4 flex items-center justify-between text-xs text-slate-500"><span>Section {section + 1} of {sections.length}</span><Progress value={((section + 1) / sections.length) * 100} className="ml-4 max-w-[200px]" /></div>
           <h2 className="text-xl font-semibold text-slate-900">{s.heading}</h2>
-          {s.body && <p className="mt-3 leading-relaxed text-slate-700">{s.body}</p>}
-          {s.bullets && <ul className="mt-4 space-y-2">{s.bullets.map((b) => <li key={b} className="flex gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><CheckCircle2 size={18} className="shrink-0 text-brand-500" />{b}</li>)}</ul>}
+          {s.body && <p className={cx('mt-3 leading-relaxed text-slate-700', s.example && 'rounded-xl border-l-4 border-brand-500 bg-slate-50 p-4')}>{s.body}</p>}
+          {s.bullets && <ul className="mt-4 space-y-2">{s.bullets.map((b) => <li key={b} className="flex gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{s.warn ? <AlertTriangle size={18} className="shrink-0 text-amber-500" /> : <CheckCircle2 size={18} className="shrink-0 text-brand-500" />}{b}</li>)}</ul>}
           <div className="mt-8 flex justify-between">
             <button className="btn-ghost" disabled={section === 0} onClick={() => setSection(section - 1)}>Previous</button>
-            {section < m.sections.length - 1 ? <button className="btn-primary" onClick={() => setSection(section + 1)}>Next <ChevronRight size={16} /></button>
+            {section < sections.length - 1 ? <button className="btn-primary" onClick={() => setSection(section + 1)}>Next <ChevronRight size={16} /></button>
               : <button className="btn-primary" onClick={() => setPhase('quiz')}>Take the quiz <ChevronRight size={16} /></button>}
           </div>
         </Card>

@@ -7,20 +7,20 @@ import { SampleNotice, BEFORE, AFTER } from './Comparison';
 import { fmtDateTime } from '../../api';
 
 const LIMITATIONS = [
-  'Training data for both models is synthetic; real phishing corpora (e.g. Nazario, Enron) would give more representative accuracy.',
+  'Training data for both models is synthetic; a public corpus can be dropped in as ml/data/emails.csv (text,label) and the models retrained, but none is bundled.',
+  'The risk model has only been validated on synthetic data and the seeded demo database; it needs real campaign history before its scores should drive decisions.',
   'The hand-written external test set is small (50 emails), so its metrics have wide confidence intervals.',
   'The behavioural risk model only sees simulation outcomes; it cannot observe real-world incidents or context such as role or access level.',
   'Pre/post comparison is observational: seasonality, template difficulty and self-selection into training can influence results.',
-  'Emails are delivered to an in-app inbox, not real mailboxes, so mail-client cues (banners, link previews) are not reproduced.',
+  'Simulations are delivered to an in-app inbox by design (no real email), so mail-client cues such as banners and link previews are not reproduced.',
   'SQLite suits a single-server deployment; large organisations would need a client–server database.',
 ];
 const FUTURE = [
-  'Real SMTP delivery with SPF/DKIM and Microsoft 365 / Google Workspace report-button integration.',
-  'Train on public phishing corpora and add a transformer model (e.g. DistilBERT) with SHAP explanations.',
+  'Retrain the email model on a public phishing corpus (drop-in ml/data/emails.csv) and the risk model on consented, anonymised real campaign outcomes.',
   'Randomised control groups for causal measurement of training impact.',
-  'SSO (SAML/OIDC), multi-tenant organisations and scheduled recurring campaigns.',
-  'SMS (smishing), voice (vishing) and QR-code (quishing) simulations.',
-  'Model monitoring: drift detection and periodic retraining from confirmed reports.',
+  'SSO (SAML/OIDC) and directory sync for real organisations.',
+  'Scheduled recurring campaigns and automatic follow-up simulations after training.',
+  'Model monitoring: drift detection and periodic retraining.',
 ];
 
 function Metric({ label, v }) {
@@ -117,6 +117,10 @@ export default function Evaluation() {
               <dl className="space-y-2 text-sm">
                 <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Algorithm</dt><dd className="text-slate-900">{rm.algorithm}</dd></div>
                 <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Dataset</dt><dd className="text-slate-900">{rm.dataset.source}: {rm.dataset.total} employees, {(rm.dataset.positive_rate * 100).toFixed(0)}% positive</dd></div>
+                {rm.features && <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Features</dt><dd className="text-slate-900">{rm.features.map((f) => f.replace(/_/g, ' ')).join(', ')}</dd></div>}
+                {rm.leakage_control && <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Leakage</dt><dd className="text-slate-900">{rm.leakage_control}</dd></div>}
+                {rm.score && <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Score</dt><dd className="text-slate-900">{rm.score}</dd></div>}
+                <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Fallback</dt><dd className="text-slate-900">If the ML service is offline, the API uses hand-set weights over the same features (same signs). Employees with no simulations are shown as Unassessed; fewer than 3 is marked provisional.</dd></div>
               </dl>
               <div className="mt-4 grid grid-cols-5 gap-2">
                 <Metric label="Accuracy" v={rm.test.accuracy} /><Metric label="Precision" v={rm.test.precision} /><Metric label="Recall" v={rm.test.recall} /><Metric label="F1" v={rm.test.f1} /><Metric label="ROC-AUC" v={rm.test.roc_auc} />
@@ -124,7 +128,7 @@ export default function Evaluation() {
               <div className="mt-5 grid gap-6 2xl:grid-cols-2">
                 <ConfusionMatrix title="Test set" cm={rm.test.confusion_matrix} labels={['Safe', 'Will fail']} />
                 <div>
-                  <p className="mb-2 text-sm font-semibold text-slate-800">Coefficients (standardised)</p>
+                  <p className="mb-2 text-sm font-semibold text-slate-800">Coefficients (log-odds per unit; every feature is a 0–1 rate)</p>
                   <div className="h-56">
                     <ResponsiveContainer>
                       <BarChart data={coefs} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }} barCategoryGap="20%">
@@ -143,6 +147,27 @@ export default function Evaluation() {
             </Card>
           </div>
 
+          {em.comparison && (
+            <Card className="mt-4" title="Email classifier: model comparison" subtitle="Same TF-IDF features and the same train/test split. Logistic Regression is deployed because each word's weight can be shown to the learner." pad={false}>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead><tr><th className="th">Model</th>{['Accuracy', 'Precision', 'Recall', 'F1', 'ROC-AUC'].map((h) => <th key={h} className="th text-right">{h}<div className="font-normal normal-case text-slate-400">test / external</div></th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {em.comparison.map((m) => (
+                      <tr key={m.name}>
+                        <td className="td"><div className="flex items-center gap-2 font-semibold text-slate-900">{m.name}{m.deployed && <Badge tone="emerald">deployed</Badge>}</div><div className="text-xs text-slate-500">{m.algorithm}</div></td>
+                        {['accuracy', 'precision', 'recall', 'f1', 'roc_auc'].map((k) => (
+                          <td key={k} className="td text-right tabular-nums">{(m.test[k] * 100).toFixed(1)}<span className="text-slate-400"> / {m.external_test ? (m.external_test[k] * 100).toFixed(1) : '—'}</span></td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="px-5 py-3 text-xs text-slate-500">Test = synthetic held-out split (n={em.test.n}). External = 50 hand-written emails never used in training (n={em.external_test?.n ?? 0}); with so few emails, differences of a few points are not meaningful.</p>
+            </Card>
+          )}
+
           <Card className="mt-4" title="ROC curves" subtitle="True-positive rate vs false-positive rate; dashed line = random guess">
             <div className="h-72">
               <ResponsiveContainer>
@@ -160,6 +185,31 @@ export default function Evaluation() {
           </Card>
         </>
       )}
+
+      <Card className="mt-4" title="Risk model back-test: predicted vs observed" subtitle="Scores computed before the last two completed campaigns, compared with what each employee then did">
+        {!d.backtest?.available ? <p className="text-sm text-slate-500">{d.backtest?.reason || 'Not available.'} No metrics are shown until there is enough labelled data.</p> : (
+          <>
+            <p className="mb-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{d.backtest.data} Cut-off {d.backtest.cutoff}; outcome campaigns: {d.backtest.outcome_campaigns.join(' and ')}.</p>
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <div className="grid grid-cols-4 gap-2"><Metric label="Accuracy" v={d.backtest.accuracy} /><Metric label="Precision" v={d.backtest.precision} /><Metric label="Recall" v={d.backtest.recall} /><Metric label="ROC-AUC" v={d.backtest.roc_auc} /></div>
+                <p className="mt-3 text-xs text-slate-500">{d.backtest.n} employees, {d.backtest.positives} clicked at least one of the two campaigns. Predicted positive = risk score ≥ 50.</p>
+                <div className="mt-4"><ConfusionMatrix title="Back-test" cm={d.backtest.confusion} labels={['Did not click', 'Clicked']} /></div>
+              </div>
+              <div>
+                <p className="mb-2 text-sm font-semibold text-slate-800">Calibration by risk level</p>
+                <table className="w-full text-sm">
+                  <thead><tr><th className="th">Level</th><th className="th text-right">Employees</th><th className="th text-right">Avg predicted</th><th className="th text-right">Observed click</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">{d.backtest.levels.map((l) => (
+                    <tr key={l.level}><td className="td py-2">{l.level}</td><td className="td py-2 text-right">{l.employees}</td><td className="td py-2 text-right">{l.predicted == null ? '—' : `${l.predicted}%`}</td><td className="td py-2 text-right">{l.observed == null ? '—' : `${l.observed}%`}</td></tr>
+                  ))}</tbody>
+                </table>
+                <p className="mt-3 text-xs text-slate-500">On the demo database the seed script generates clicks from its own random model, not from the trained one, so weak agreement here is expected and is reported as measured. Run the same back-test on real campaign data to validate the model.</p>
+              </div>
+            </div>
+          </>
+        )}
+      </Card>
 
       {d.comparison && (
         <Card className="mt-4" title="Training impact (pre / post)" subtitle={`${d.comparison.before.name} → ${d.comparison.after.name}, matched cohort of ${d.comparison.cohort_size}`}

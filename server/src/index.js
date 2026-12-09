@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { seed } from './seed.js';
+import { seed, syncContent } from './seed.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import analyticsRoutes from './routes/analytics.js';
@@ -15,6 +15,7 @@ import trackRoutes from './routes/track.js';
 import toolRoutes from './routes/tools.js';
 
 seed(); // creates schema + demo data on first run only
+syncContent(); // upgrades built-in templates and modules on existing databases
 
 const app = express();
 app.disable('x-powered-by');

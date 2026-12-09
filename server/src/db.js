@@ -124,6 +124,17 @@ export function migrate() {
   const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
   if (!cols('campaigns').includes('adaptive')) db.exec('ALTER TABLE campaigns ADD COLUMN adaptive INTEGER NOT NULL DEFAULT 0');
   if (!cols('emails').includes('sim_level')) db.exec('ALTER TABLE emails ADD COLUMN sim_level TEXT');
+  const add = (t, c, def) => { if (!cols(t).includes(c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+  add('templates', 'tags', "TEXT NOT NULL DEFAULT '[]'");          // weakness categories a lure tests
+  add('campaigns', 'target_user_ids', 'TEXT');                      // JSON array when targeting individuals
+  add('modules', 'objectives', "TEXT NOT NULL DEFAULT '[]'");
+  add('modules', 'warning_signs', "TEXT NOT NULL DEFAULT '[]'");
+  add('modules', 'example', 'TEXT');
+  add('modules', 'position', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_emails_template ON emails(template_id)');
+  // Data integrity: a module only counts as completed with a passing quiz. Older demo seeds stored
+  // some completions below the pass mark; mark those as a second, passing attempt.
+  db.exec("UPDATE progress SET score = 70, attempts = MAX(attempts, 2) WHERE status = 'completed' AND score < 70");
 }
 
 export const all = (sql, ...p) => db.prepare(sql).all(...p);

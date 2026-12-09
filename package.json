@@ -4,14 +4,20 @@
   "private": true,
   "description": "Employee phishing simulation & security-awareness platform (React + Express + SQLite + Python ML)",
   "scripts": {
-    "setup": "npm --prefix server install && npm --prefix client install && pip3 install -r ml/requirements.txt && python3 ml/train.py",
-    "dev": "concurrently -n api,web,ml -c blue,magenta,green \"npm --prefix server run dev\" \"npm --prefix client run dev\" \"python3 ml/app.py\"",
+    "setup": "node scripts/check-node.mjs && npm install && npm --prefix server install && npm --prefix client install && node scripts/py.mjs -m pip install -r ml/requirements.txt && node scripts/py.mjs ml/train.py",
+    "dev": "concurrently -n api,web,ml -c blue,magenta,green \"npm --prefix server run dev\" \"npm --prefix client run dev\" \"node scripts/py.mjs ml/app.py\"",
     "build": "npm --prefix client run build",
-    "start": "concurrently -n api,ml \"npm --prefix server start\" \"python3 ml/app.py\"",
+    "start": "concurrently -n api,ml \"npm --prefix server start\" \"node scripts/py.mjs ml/app.py\"",
     "seed": "npm --prefix server run seed",
-    "test": "node -e \"require('fs').mkdirSync('server/data',{recursive:true})\" && node --test --no-warnings --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=server/data/test-results.xml server/test/*.test.js"
+    "train": "node scripts/py.mjs ml/train.py",
+    "test": "npm run test:api && npm run test:ml",
+    "test:api": "node -e \"require('fs').mkdirSync('server/data',{recursive:true})\" && node --test --no-warnings --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=server/data/test-results.xml server/test/*.test.js",
+    "test:ml": "node scripts/py.mjs -m unittest discover -s ml/tests -v"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=22.9.0"
   }
 }

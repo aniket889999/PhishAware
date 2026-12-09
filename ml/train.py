@@ -1,8 +1,11 @@
 """Train PhishAware's two ML models and save them to ml/models/.
 
 1. Email phishing classifier  - TF-IDF (word 1-2 grams) + Logistic Regression.
-2. Employee risk model         - Logistic Regression over behavioural features,
-                                 predicting P(employee falls for the next simulation).
+2. Employee risk model         - Logistic Regression over 8 behavioural features,
+                                 predicting P(employee clicks at least one of their next 2 simulations).
+
+The email classifier is also compared against Multinomial Naive Bayes and a Random Forest on the
+same split. Logistic Regression stays the deployed model because it is explainable per word.
 
 Both are trained on synthetic data generated here so the project is self-contained.
 To use a real corpus, drop a CSV with columns `text,label` (1 = phishing) at
@@ -18,7 +21,9 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import MultinomialNB
 from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score, precision_score, recall_score,
                              roc_auc_score, roc_curve)
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
@@ -32,8 +37,9 @@ np_rng = np.random.default_rng(7)
 
 RISK_FEATURES = [
     "open_rate", "click_rate", "submit_rate", "report_rate",
-    "false_report_rate", "training_completion", "quiz_avg",
+    "false_report_rate", "training_completion", "quiz_avg", "recent_click_rate",
 ]
+RISK_TARGET = "Employee clicks at least one of their next 2 phishing simulations"
 
 # --------------------------------------------------------------------------- emails
 PHISH_SUBJ = [
@@ -142,11 +148,19 @@ def evaluate(y_true, proba, threshold: float = 0.5) -> dict:
     }
 
 
-def make_email_pipeline() -> Pipeline:
+def make_email_pipeline(clf=None) -> Pipeline:
     return Pipeline([
         ("tfidf", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True, token_pattern=r"(?u)\b[\w$.]+\b")),
-        ("clf", LogisticRegression(max_iter=2000, C=2.0)),
+        ("clf", clf if clf is not None else LogisticRegression(max_iter=2000, C=2.0)),
     ])
+
+
+COMPARE = [
+    ("Logistic Regression", "TF-IDF + Logistic Regression (C=2.0, L2)", lambda: LogisticRegression(max_iter=2000, C=2.0)),
+    ("Multinomial Naive Bayes", "TF-IDF + Multinomial Naive Bayes (alpha=0.5)", lambda: MultinomialNB(alpha=0.5)),
+    ("Random Forest", "TF-IDF + Random Forest (300 trees)", lambda: RandomForestClassifier(n_estimators=300, random_state=7, n_jobs=-1)),
+]
+SUMMARY = ("accuracy", "precision", "recall", "f1", "roc_auc")
 
 
 def train_email_model():
@@ -172,6 +186,16 @@ def train_email_model():
             "source": "Independent hand-written set (data/external_test.csv): different wording and brands than the training generator",
             **evaluate(edf.label, pipe.predict_proba(edf.text)[:, 1]),
         }
+    # Same split, same features: compare alternative classifiers honestly (no tuning on the test set).
+    edf = pd.read_csv(ext) if ext.exists() else None
+    report["comparison"] = []
+    for name, algo, make in COMPARE:
+        p = make_email_pipeline(make()).fit(X_tr, y_tr)
+        row = {"name": name, "algorithm": algo, "deployed": name == "Logistic Regression",
+               "test": {k: v for k, v in evaluate(y_te, p.predict_proba(X_te)[:, 1]).items() if k in SUMMARY}}
+        if edf is not None:
+            row["external_test"] = {k: v for k, v in evaluate(edf.label, p.predict_proba(edf.text)[:, 1]).items() if k in SUMMARY}
+        report["comparison"].append(row)
     joblib.dump(pipe, MODELS / "email_clf.joblib")
     return report
 
@@ -189,11 +213,17 @@ def risk_dataset(n: int = 4000) -> pd.DataFrame:
     reports = np_rng.binomial(k - clicks, np.clip(0.6 - 0.6 * s + 0.3 * trained, 0, 1))
     false_rep = np.clip(np_rng.normal(0.05 + 0.08 * (1 - s), 0.06), 0, 1)
     quiz = np.clip(np_rng.normal(0.5 + 0.2 * trained - 0.3 * s, 0.15), 0, 1)
+    # Behaviour drifts over time: current susceptibility differs a little from the long-run average.
+    eff_now = np.clip(eff + np_rng.normal(0, 0.12, n), 0, 1)
+    r = np.minimum(3, k)
+    recent = np_rng.binomial(r, eff_now) / r                # click rate over the last (up to) 3 simulations
     df = pd.DataFrame({
         "open_rate": opens / k, "click_rate": clicks / k, "submit_rate": submits / k, "report_rate": reports / k,
-        "false_report_rate": false_rep, "training_completion": trained, "quiz_avg": quiz,
+        "false_report_rate": false_rep, "training_completion": trained, "quiz_avg": quiz, "recent_click_rate": recent,
     })
-    df["label"] = (np_rng.binomial(2, eff) >= 1).astype(int)  # falls for either of the next 2 simulations
+    # Label = FUTURE outcome, drawn independently of the observed history (no leakage): clicks at
+    # least one of the next 2 simulations, driven by the employee's current susceptibility.
+    df["label"] = (np_rng.binomial(2, eff_now) >= 1).astype(int)
     return df
 
 
@@ -204,9 +234,12 @@ def train_risk_model():
     clf.fit(X_tr.values, y_tr)
     proba = clf.predict_proba(X_te.values)[:, 1]
     metrics = {
-        "algorithm": "Logistic Regression over 7 behavioural features",
-        "target": "Employee fails at least one of the next 2 simulations",
-        "dataset": {"source": "Synthetic employee population (latent susceptibility model)", "total": int(len(df)),
+        "algorithm": f"Logistic Regression over {len(RISK_FEATURES)} behavioural features",
+        "target": RISK_TARGET,
+        "features": RISK_FEATURES,
+        "leakage_control": "Features summarise past simulations only; the label is drawn from 2 future simulations that no feature can see.",
+        "score": "risk score = round(100 × P(target)), clipped to 1–99; awareness score = 100 − risk score",
+        "dataset": {"source": "Synthetic employee population (latent susceptibility model). Not real employees.", "total": int(len(df)),
                     "train_size": int(len(X_tr)), "test_size": int(len(X_te)), "positive_rate": round(float(df.label.mean()), 4)},
         "test": evaluate(y_te, proba),
         "coefficients": {f: round(float(c), 3) for f, c in zip(RISK_FEATURES, clf.coef_[0])},

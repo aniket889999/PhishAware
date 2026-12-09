@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, MousePointerClick, Flag, KeyRound, Mail, GraduationCap, Cpu, TrendingUp, TrendingDown } from 'lucide-react';
+import { api } from '../../api';
+import { ArrowLeft, MousePointerClick, Flag, KeyRound, Mail, GraduationCap, Cpu, TrendingUp, TrendingDown, Pencil } from 'lucide-react';
 import { useFetch } from '../../useFetch';
 import { fmtDate } from '../../api';
-import { Card, Spinner, ErrorBox, RiskGauge, Avatar, Badge, Stat, Empty, RiskBadge, LevelBadge } from '../../components/ui';
+import { Card, Spinner, ErrorBox, RiskGauge, Avatar, Badge, Stat, Empty, RiskBadge, LevelBadge, Modal, useToast } from '../../components/ui';
 import RiskHistory from '../../components/RiskHistory';
 
 export function RiskFactors({ factors }) {
@@ -32,7 +34,13 @@ function Outcome({ h }) {
 
 export default function EmployeeDetail() {
   const { id } = useParams();
-  const { data: u, error, loading } = useFetch(`/admin/employees/${id}`);
+  const { data: u, error, loading, reload } = useFetch(`/admin/employees/${id}`);
+  const [edit, setEdit] = useState(null);
+  const toast = useToast();
+  const save = async () => {
+    try { await api(`/admin/employees/${id}`, { method: 'PATCH', body: edit }); toast('Employee updated'); setEdit(null); reload(); }
+    catch (e) { toast(e.message, 'error'); }
+  };
   if (loading && !u) return <Spinner />;
   if (error) return <ErrorBox error={error} />;
   const r = u.risk;
@@ -42,8 +50,19 @@ export default function EmployeeDetail() {
       <div className="mb-6 flex items-center gap-4">
         <Avatar name={u.name} size="h-14 w-14 text-lg" />
         <div><h1 className="text-2xl font-semibold text-slate-900">{u.name}</h1><p className="text-sm text-slate-500">{u.title} · {u.department} · {u.email}</p></div>
-        <div className="ml-auto"><RiskBadge level={r.level} score={r.score} /></div>
+        <div className="ml-auto flex items-center gap-3"><RiskBadge level={r.level} score={r.score} />
+          <button className="btn-ghost" onClick={() => setEdit({ name: u.name, department: u.department, title: u.title || '' })}><Pencil size={15} /> Edit</button></div>
       </div>
+      <Modal open={!!edit} onClose={() => setEdit(null)} title="Edit employee">
+        {edit && (
+          <div className="space-y-4">
+            {[['name', 'Name'], ['department', 'Department'], ['title', 'Job title']].map(([k, l]) => (
+              <div key={k}><label className="label" htmlFor={`e-${k}`}>{l}</label><input id={`e-${k}`} className="input" value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} /></div>
+            ))}
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button className="btn-ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" disabled={!edit.name.trim() || !edit.department.trim()} onClick={save}>Save changes</button></div>
+          </div>
+        )}
+      </Modal>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Risk score" subtitle={<span className="inline-flex items-center gap-1"><Cpu size={12} /> {r.engine === 'ml' ? 'Logistic-regression model' : 'Rule-based fallback'}</span>}>
           <RiskGauge score={r.score} level={r.level} />
@@ -66,6 +85,25 @@ export default function EmployeeDetail() {
               <p className="mt-3 text-xs text-slate-400">Based on the last {u.simulation.recent.n} simulations: {u.simulation.recent.fails} clicked, {u.simulation.recent.reports} reported.</p>
             </Card>
           </div>
+          <Card title="Weaknesses and training needs" subtitle="Derived from this employee's own simulation outcomes (see docs: weakness rules)">
+            <div className="grid gap-5 md:grid-cols-2 text-sm">
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-rose-700">Weaknesses</p>
+                {!u.profile.weaknesses.length ? <p className="text-slate-500">None identified.</p> : u.profile.weaknesses.map((w) => (
+                  <div key={w.key} className="mb-2"><div className="flex items-center gap-2 font-medium text-slate-800">{w.label}{w.addressed && <Badge tone="emerald">training done</Badge>}</div><div className="text-xs text-slate-500">{w.detail}</div></div>
+                ))}
+                <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-emerald-700">Strengths</p>
+                {!u.profile.strengths.length ? <p className="text-slate-500">None yet.</p> : u.profile.strengths.map((x) => <div key={x.key} className="mb-2"><div className="font-medium text-slate-800">{x.label}</div><div className="text-xs text-slate-500">{x.detail}</div></div>)}
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recommended training</p>
+                {!u.profile.recommendations.length ? <p className="text-slate-500">No open recommendations.</p> : u.profile.recommendations.map((rec) => (
+                  <div key={rec.slug} className="mb-3 rounded-lg bg-slate-50 p-3"><div className="flex items-center justify-between gap-2"><span className="font-medium text-slate-800">{rec.title}</span><Badge tone={rec.status === 'not_started' ? 'slate' : rec.status === 'completed' ? 'emerald' : 'amber'}>{rec.status.replace('_', ' ')}</Badge></div><p className="mt-1 text-xs text-slate-600">{rec.reason}</p></div>
+                ))}
+              </div>
+            </div>
+            {r.confidence === 'provisional' && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Provisional: fewer than 3 simulations so far, so this risk score and profile may change quickly.</p>}
+          </Card>
           <Card title="Simulation history" pad={false}>
             {!u.history.length ? <Empty title="No simulations yet" /> : (
               <table className="w-full"><thead className="bg-slate-50/60"><tr><th className="th">Date</th><th className="th">Campaign</th><th className="th">Type</th><th className="th">Level</th><th className="th">Outcome</th></tr></thead>

@@ -1,10 +1,34 @@
 // Seeds a realistic demo organisation: 1 admin, 24 employees, templates, training,
 // 5 historical campaigns showing improvement over time, and 1 live campaign.
 import bcrypt from 'bcryptjs';
-import fs from 'node:fs';
 import { db, DB_PATH, migrate, run, get, all, tx } from './db.js';
 import { TEMPLATES, MODULES, EMPLOYEES } from './lib/content.js';
 import { newToken, logEvent, recordAction, launchCampaign } from './lib/sim.js';
+
+// Keeps built-in templates and training modules up to date without touching user data:
+// modules are upserted by slug, built-in templates are inserted when missing (matched by name)
+// and their weakness tags refreshed. Admin-created templates are never modified.
+export function syncContent() {
+  tx(() => {
+    for (const t of TEMPLATES) {
+      const ex = get('SELECT id FROM templates WHERE name=?', t.name);
+      if (ex) { run('UPDATE templates SET tags=? WHERE id=?', JSON.stringify(t.tags || []), ex.id); continue; }
+      run(`INSERT INTO templates (name,category,difficulty,is_phish,sender_name,sender_email,subject,body,link_text,display_url,landing_type,red_flags,tags)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        t.name, t.category, t.difficulty, t.is_phish ?? 1, t.sender_name, t.sender_email, t.subject, t.body,
+        t.link_text, t.display_url, t.landing_type, JSON.stringify(t.red_flags), JSON.stringify(t.tags || []));
+    }
+    for (const m of MODULES) {
+      run(`INSERT INTO modules (slug,title,summary,level,duration_min,icon,sections,quiz,objectives,warning_signs,example,position)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(slug) DO UPDATE SET title=excluded.title, summary=excluded.summary, level=excluded.level,
+             duration_min=excluded.duration_min, icon=excluded.icon, sections=excluded.sections, quiz=excluded.quiz,
+             objectives=excluded.objectives, warning_signs=excluded.warning_signs, example=excluded.example, position=excluded.position`,
+        m.slug, m.title, m.summary, m.level, m.duration_min, m.icon, JSON.stringify(m.sections), JSON.stringify(m.quiz),
+        JSON.stringify(m.objectives || []), JSON.stringify(m.warning_signs || []), m.example || null, m.position || 0);
+    }
+  });
+}
 
 export function seed({ reset = false } = {}) {
   if (reset) {
@@ -29,17 +53,8 @@ export function seed({ reset = false } = {}) {
       const email = name.toLowerCase().replace(/\s+/g, '.') + '@acme-corp.com';
       run('INSERT INTO users (name,email,password_hash,role,department,title) VALUES (?,?,?,?,?,?)', name, email, empHash, 'employee', dept, title);
     }
-    for (const t of TEMPLATES) {
-      run(`INSERT INTO templates (name,category,difficulty,is_phish,sender_name,sender_email,subject,body,link_text,display_url,landing_type,red_flags)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        t.name, t.category, t.difficulty, t.is_phish ?? 1, t.sender_name, t.sender_email, t.subject, t.body,
-        t.link_text, t.display_url, t.landing_type, JSON.stringify(t.red_flags));
-    }
-    for (const m of MODULES) {
-      run('INSERT INTO modules (slug,title,summary,level,duration_min,icon,sections,quiz) VALUES (?,?,?,?,?,?,?,?)',
-        m.slug, m.title, m.summary, m.level, m.duration_min, m.icon, JSON.stringify(m.sections), JSON.stringify(m.quiz));
-    }
   });
+  syncContent();
 
   const employees = all("SELECT id, name FROM users WHERE role='employee'");
   const tpl = (name) => get('SELECT * FROM templates WHERE name=?', name);
@@ -87,8 +102,10 @@ export function seed({ reset = false } = {}) {
       for (const pr of all("SELECT * FROM progress WHERE status != 'completed' AND assigned_at >= ?", launchAt)) {
         if (rng() < 0.65) {
           const done = new Date(new Date(pr.assigned_at).getTime() + (2 + rng() * 10) * 86400000).toISOString();
-          run("UPDATE progress SET status='completed', score=?, attempts=1, completed_at=? WHERE user_id=? AND module_id=?",
-            Math.round(60 + rng() * 40), done, pr.user_id, pr.module_id);
+          // Completion requires a passing quiz (≥ 70%); a failed first try becomes a second attempt.
+          const first = 60 + rng() * 40;
+          run("UPDATE progress SET status='completed', score=?, attempts=?, completed_at=? WHERE user_id=? AND module_id=?",
+            first < 70 ? Math.round(70 + (first - 60) * 3) : Math.round(first), first < 70 ? 2 : 1, done, pr.user_id, pr.module_id);
         }
       }
     }
@@ -146,5 +163,4 @@ if (process.argv[1] && process.argv[1].endsWith('seed.js')) {
   console.log('Seeded demo data into', DB_PATH);
   console.log('  Admin:    admin@acme-corp.com / Admin@123');
   console.log('  Employee: aarav.sharma@acme-corp.com / Password@123');
-  void fs;
 }

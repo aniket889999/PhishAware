@@ -2,7 +2,10 @@
 
 POST /analyze  {sender, subject, body, url}      -> phishing probability + top terms
 POST /risk     {users: [{id, features: {...}}]}  -> risk score (0-100) + explainable factors
-GET  /health                                     -> model metrics
+GET  /health                                     -> liveness check
+GET  /metrics                                    -> evaluation report written by train.py
+
+Risk target: P(employee clicks at least one of their next 2 phishing simulations).
 """
 from __future__ import annotations
 
@@ -15,7 +18,15 @@ from flask import Flask, jsonify, request
 
 ROOT = Path(__file__).parent
 MODELS = ROOT / "models"
-if not (MODELS / "email_clf.joblib").exists():
+def _stale() -> bool:
+    """Retrain when models are missing or were trained with an older feature set."""
+    if not (MODELS / "email_clf.joblib").exists() or not (MODELS / "risk_model.joblib").exists():
+        return True
+    from train import RISK_FEATURES as CURRENT
+    return joblib.load(MODELS / "risk_model.joblib").get("features") != CURRENT
+
+
+if _stale():
     import train  # noqa: F401  (train on first start)
     from train import train_email_model, train_risk_model
     report = {"email_classifier": train_email_model(), "risk_model": train_risk_model()}
@@ -31,6 +42,7 @@ LABELS = {
     "open_rate": "Opens suspicious emails", "report_rate": "Reports phishing emails",
     "training_completion": "Training completion", "quiz_avg": "Quiz performance",
     "false_report_rate": "Cautious reporting of safe emails",
+    "recent_click_rate": "Clicks in the last 3 simulations",
 }
 
 app = Flask(__name__)
@@ -73,7 +85,7 @@ def risk():
     for u, row, p in zip(users, X, probs):
         factors = [{"key": f, "label": LABELS[f], "impact": round(float(c * v), 3)} for f, c, v in zip(RISK_FEATURES, coef, row)]
         factors.sort(key=lambda x: -abs(x["impact"]))
-        # Score = model probability of failing one of the next 3 simulations, as 0-100.
+        # Score = model probability of clicking at least one of the next 2 simulations, as 0-100.
         score = int(round(100 * p))
         results.append({"id": u["id"], "score": max(1, min(99, score)), "probability": round(float(p), 4), "factors": factors})
     return jsonify({"results": results})

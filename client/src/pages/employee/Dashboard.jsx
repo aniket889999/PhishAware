@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Inbox, Flag, MousePointerClick, GraduationCap, Star, ArrowRight, Lightbulb, Lock, MailWarning } from 'lucide-react';
+import { Inbox, Flag, MousePointerClick, GraduationCap, Star, ArrowRight, Lightbulb, Lock, MailWarning, Target, ThumbsUp, AlertTriangle, ChevronDown, Award } from 'lucide-react';
 import { useFetch } from '../../useFetch';
 import { fmtDate } from '../../api';
 import { Card, Spinner, ErrorBox, RiskGauge, Stat, Badge, DynIcon, Progress, Empty, LevelBadge, cx } from '../../components/ui';
@@ -49,6 +50,8 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <Recommended profile={d.profile} />
+
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" title="Your awareness progress" subtitle="Awareness score = 100 − risk score, measured after each simulation"
           action={d.awareness != null && <div className="text-right"><div className="text-2xl font-semibold text-slate-900">{d.awareness}</div><div className="text-xs text-slate-500">current awareness</div></div>}>
@@ -96,19 +99,90 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <Card className="mt-4" title="Recent simulation results" subtitle="Simulations you've acted on, or that have closed" pad={false}>
-        {!d.history.length ? <Empty icon={MailWarning} title="No results yet" /> : (
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2" title="Recent simulation results" subtitle="Simulations you've acted on, or that have closed. Open a mistake to see why it was risky." pad={false}>
+          {!d.history.length ? <Empty icon={MailWarning} title="No results yet">Your results appear here once you act on a simulation or a campaign closes.</Empty> : (
+            <ul className="divide-y divide-slate-100">{d.history.map((h, i) => <HistoryRow key={i} h={h} />)}</ul>
+          )}
+        </Card>
+        <Card title="Completed modules" subtitle="Best quiz score per module" pad={false}>
+          {!d.profile.completed.length ? <Empty icon={Award} title="Nothing completed yet">Pass a module quiz (70%+) to complete it.</Empty> : (
+            <ul className="divide-y divide-slate-100">
+              {d.profile.completed.map((c) => (
+                <li key={c.slug}><Link to={`/app/training/${c.slug}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50">
+                  <span className="flex-1 font-medium text-slate-800">{c.title}</span>
+                  <Badge tone="emerald">{c.score}%</Badge><span className="w-20 text-right text-xs text-slate-400">{fmtDate(c.completed_at)}</span>
+                </Link></li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function HistoryRow({ h }) {
+  const [open, setOpen] = useState(false);
+  const mistake = h.red_flags.length > 0;
+  return (
+    <li className="px-5 py-3 text-sm">
+      <div className="flex items-center gap-3">
+        <span className="w-24 text-xs text-slate-400">{fmtDate(h.sent_at)}</span>
+        <span className="flex-1 font-medium text-slate-800">{h.name} <span className="text-xs font-normal text-slate-500">· {h.category}</span></span>
+        {h.submitted_at ? <Badge tone="rose">Entered data</Badge> : h.clicked_at ? <Badge tone="rose">Clicked</Badge> : h.reported_at ? <Badge tone="emerald">Reported ✓</Badge> : <Badge>Didn't engage</Badge>}
+        {mistake && <button className="btn-ghost px-2 py-1 text-xs" aria-expanded={open} onClick={() => setOpen(!open)}>Why it was risky <ChevronDown size={14} className={cx('transition', open && 'rotate-180')} /></button>}
+      </div>
+      {open && (
+        <div className="mt-3 rounded-xl bg-rose-50/60 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Red flags you missed</p>
+          <ul className="mt-2 space-y-1.5">{h.red_flags.map((f) => <li key={f.label} className="text-slate-700"><b>{f.label}.</b> {f.detail}</li>)}</ul>
+          <p className="mt-3 text-xs text-slate-600"><b>Next time:</b> pause, check the sender's domain and hover over the link. If anything feels off, press <b>Report Phish</b>.</p>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Recommended({ profile }) {
+  const recs = profile.recommendations;
+  const open = profile.weaknesses.filter((w) => !w.addressed);
+  return (
+    <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <Card className="lg:col-span-2" title="Recommended training for you" subtitle="Chosen from the mistakes in your own simulation results" pad={false}>
+        {!recs.length ? <Empty icon={Target} title="No recommendations right now">You have no open weaknesses. Keep reporting suspicious emails.</Empty> : (
           <ul className="divide-y divide-slate-100">
-            {d.history.map((h, i) => (
-              <li key={i} className="flex items-center gap-3 px-5 py-3 text-sm">
-                <span className="w-24 text-xs text-slate-400">{fmtDate(h.sent_at)}</span>
-                <span className="flex-1 font-medium text-slate-800">{h.name} <span className="text-xs font-normal text-slate-500">· {h.category}</span></span>
-                {h.submitted_at ? <Badge tone="rose">Entered data</Badge> : h.clicked_at ? <Badge tone="rose">Clicked</Badge> : h.reported_at ? <Badge tone="emerald">Reported ✓</Badge> : <Badge>Didn't engage</Badge>}
+            {recs.map((r) => (
+              <li key={r.slug} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-slate-900">{r.title}</span><Badge tone="indigo">{r.level}</Badge><span className="text-xs text-slate-500">{r.duration_min} min</span></div>
+                  <p className="mt-1 text-sm text-slate-600"><span className="font-medium text-slate-700">Why: </span>{r.reason}</p>
+                </div>
+                <Link to={`/app/training/${r.slug}`} className="btn-primary">{r.status === 'in_progress' ? 'Continue' : r.status === 'completed' ? 'Review again' : 'Start'} <ArrowRight size={16} /></Link>
               </li>
             ))}
           </ul>
         )}
       </Card>
-    </>
+      <Card title="Strengths and areas to improve" subtitle={`Based on ${profile.observed.resolved} resolved simulation${profile.observed.resolved === 1 ? '' : 's'}`}>
+        {!profile.observed.resolved ? <p className="text-sm text-slate-500">Not enough history yet. Your profile builds up as you receive simulations.</p> : (
+          <div className="space-y-4 text-sm">
+            <div>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-rose-700"><AlertTriangle size={13} /> To improve</p>
+              {!open.length ? <p className="text-slate-500">Nothing open right now.</p> : open.map((w) => (
+                <div key={w.key} className="mb-2"><div className="font-medium text-slate-800">{w.description}</div><div className="text-xs text-slate-500">{w.detail}</div></div>
+              ))}
+            </div>
+            <div>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-700"><ThumbsUp size={13} /> Strengths</p>
+              {!profile.strengths.length ? <p className="text-slate-500">Strengths appear after 2+ simulations of the same kind without a click.</p> : profile.strengths.map((st) => (
+                <div key={st.key} className="mb-2"><div className="font-medium text-slate-800">{st.description}</div><div className="text-xs text-slate-500">{st.detail}</div></div>
+              ))}
+            </div>
+            {profile.notes.map((n) => <p key={n} className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{n}</p>)}
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }

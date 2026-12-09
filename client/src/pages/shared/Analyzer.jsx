@@ -31,7 +31,8 @@ export default function Analyzer() {
 
   return (
     <>
-      <PageHeader icon={ScanSearch} title="Suspicious Email Analyzer" subtitle="Paste an email — an NLP model plus explainable rules estimate the phishing likelihood" />
+      <PageHeader icon={ScanSearch} title="Red-Flag Practice Lab" subtitle="A learning exercise: write or load an example email and see which red flags the model and rules pick out" />
+      <div className="mb-4 flex gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"><Info size={14} className="mt-0.5 shrink-0" />This is a training aid, not an email security scanner. It does not check links, open URLs or protect your mailbox. For a real suspicious email, use the Report Phish button or contact IT Security.</div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Email details" action={<div className="flex flex-wrap gap-1">{SAMPLES.map((s) => <button key={s.label} onClick={() => { setF(s); setRes(null); }} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200">{s.label}</button>)}</div>}>
           <form onSubmit={run} className="space-y-3">

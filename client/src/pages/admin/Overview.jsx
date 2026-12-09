@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
-import { LayoutDashboard, Users, MousePointerClick, ShieldCheck, Gauge, Send, ArrowRight, TrendingDown, Cpu, Flag, KeyRound } from 'lucide-react';
+import { LayoutDashboard, Users, MousePointerClick, ShieldCheck, Gauge, Send, ArrowRight, Cpu, Flag, KeyRound, Activity, AlertTriangle, GraduationCap } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, BarChart, Bar, ReferenceLine } from 'recharts';
 import { useFetch } from '../../useFetch';
-import { Card, PageHeader, Stat, Spinner, ErrorBox, RiskBadge, Avatar, Badge, RISK_COLORS, SERIES, axisProps, chartTooltip, Progress } from '../../components/ui';
+import { Card, PageHeader, Stat, Spinner, ErrorBox, RiskBadge, Avatar, Badge, RISK_COLORS, SERIES, axisProps, chartTooltip } from '../../components/ui';
 import { timeAgo } from '../../api';
 
 const EVENT = {
@@ -27,12 +27,32 @@ export default function Overview() {
         </>} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Phish-prone %" value={`${f.phish_prone}%`} icon={MousePointerClick} tone="rose"
-          sub={`industry baseline ${d.baseline_ppp}%`} delta={f.phish_prone < d.baseline_ppp ? `${(d.baseline_ppp - f.phish_prone).toFixed(1)} pts better` : 'above baseline'} deltaGood={f.phish_prone < d.baseline_ppp} />
-        <Stat label="Report rate" value={`${f.report_rate}%`} icon={ShieldCheck} tone="emerald" sub={d.median_report_min != null ? `median ${d.median_report_min} min to report` : 'no reports yet'} />
-        <Stat label="Avg. risk score" value={d.avg_risk} icon={Gauge} tone="amber" sub={`${d.risk_levels.High + d.risk_levels.Critical} high/critical employees`} />
-        <Stat label="Click-rate improvement" value={`${d.improvement}%`} icon={TrendingDown} tone="indigo" sub="first vs. latest campaign" delta={d.improvement > 0 ? 'improving' : 'needs work'} deltaGood={d.improvement > 0} />
+        <Stat label="Employees" value={d.totals.employees} icon={Users} sub={`${d.totals.assessed} assessed by at least one simulation`} />
+        <Stat label="Campaigns" value={`${d.totals.active_campaigns} active`} icon={Activity} sub={`${d.totals.completed_campaigns} completed · ${d.totals.campaigns} total`} />
+        <Stat label="Avg. awareness score" value={d.avg_awareness ?? '—'} icon={Gauge} sub={d.avg_awareness == null ? 'no simulations yet' : '0–100, higher is better (100 − risk)'} />
+        <Stat label="High / critical risk" value={d.totals.high_risk} icon={AlertTriangle} sub={`of ${d.totals.assessed} assessed employees`} />
+        <Stat label="Click rate" value={`${f.click_rate}%`} icon={MousePointerClick}
+          sub={`industry reference ${d.baseline_ppp}%`} delta={d.improvement > 0 ? `${d.improvement}% lower than first campaign` : null} deltaGood />
+        <Stat label="Report rate" value={`${f.report_rate}%`} icon={ShieldCheck} sub={d.median_report_min != null ? `median ${d.median_report_min} min to report` : 'no reports yet'} />
+        <Stat label="Credential submissions" value={`${f.submit_rate}%`} icon={KeyRound} sub={`${f.submitted} of ${f.sent} simulations (event only, no data kept)`} />
+        <Stat label="Training completion" value={`${d.training.completion_rate}%`} icon={GraduationCap} sub={`${d.training.completed} of ${d.training.assigned} assignments · avg quiz ${d.training.avg_score ?? '—'}%`} />
       </div>
+
+      <Card className="mt-4" title="Awareness over time" subtitle="Average awareness score of assessed employees one week after each campaign (point-in-time snapshot)">
+        {d.awareness_trend.length ? (
+          <div className="h-64">
+            <ResponsiveContainer>
+              <LineChart data={d.awareness_trend} margin={{ top: 8, right: 16, left: -16, bottom: 0 }}>
+                <CartesianGrid stroke="#f1f5f9" vertical={false} />
+                <XAxis dataKey="name" {...axisProps} interval={0} tickFormatter={(v) => (v.length > 14 ? v.slice(0, 13) + '…' : v)} />
+                <YAxis {...axisProps} domain={[0, 100]} />
+                <Tooltip {...chartTooltip} formatter={(v, _n, p) => [`${v} (${p.payload.assessed} employees)`, 'Avg awareness']} />
+                <Line type="monotone" dataKey="awareness" name="Avg awareness" stroke={SERIES.reported} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, fill: '#fff' }} activeDot={{ r: 6 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        ) : <p className="py-8 text-center text-sm text-slate-500">Launch a campaign to start tracking awareness over time.</p>}
+      </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" title="Behaviour trend by campaign" subtitle="Share of recipients who clicked vs. reported">
@@ -64,11 +84,7 @@ export default function Overview() {
               </div>
             ))}
           </div>
-          <div className="mt-6 rounded-xl bg-slate-50 p-4">
-            <div className="flex items-center justify-between text-sm"><span className="font-medium text-slate-700">Training completion</span><span className="font-semibold">{d.training.completion_rate}%</span></div>
-            <Progress value={d.training.completion_rate} tone="emerald" className="mt-2" />
-            <p className="mt-2 text-xs text-slate-500">{d.training.completed} of {d.training.assigned} assignments · avg quiz {d.training.avg_score ?? '—'}%</p>
-          </div>
+          <p className="mt-6 text-xs text-slate-500">Risk is the predicted chance an employee clicks one of their next 2 simulations. Employees with no simulations are not assessed.</p>
         </Card>
       </div>
 
@@ -84,17 +100,19 @@ export default function Overview() {
           </div>
         </Card>
 
-        <Card title="Department risk" subtitle="Average ML risk score" className="lg:col-span-2">
+        <Card title="Department risk distribution" subtitle="Employees per risk level in each department" className="lg:col-span-2"
+          action={<Link to="/admin/departments" className="flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">Details <ArrowRight size={14} /></Link>}>
           <div className="h-64">
             <ResponsiveContainer>
               <BarChart data={d.departments} margin={{ top: 8, right: 8, left: -20, bottom: 0 }} barCategoryGap="30%">
                 <CartesianGrid stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="department" {...axisProps} />
-                <YAxis {...axisProps} domain={[0, 100]} />
+                <YAxis {...axisProps} allowDecimals={false} />
                 <Tooltip {...chartTooltip} cursor={{ fill: '#f8fafc' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="avg_risk" name="Avg risk score" fill={SERIES.clicked} radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="click_rate" name="Click rate %" fill={SERIES.reported} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                {['Low', 'Medium', 'High', 'Critical', 'Unassessed'].map((l, i, arr) => (
+                  <Bar key={l} dataKey={l} stackId="r" fill={RISK_COLORS[l]} maxBarSize={36} radius={i === arr.length - 1 ? [4, 4, 0, 0] : 0} />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -104,6 +122,7 @@ export default function Overview() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card title="Highest-risk employees" action={<Link to="/admin/employees" className="flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">View all <ArrowRight size={14} /></Link>} pad={false}>
           <ul className="divide-y divide-slate-100">
+            {d.top_risk.length === 0 && <li className="px-5 py-8 text-center text-sm text-slate-500">No assessed employees yet.</li>}
             {d.top_risk.map((u) => (
               <li key={u.id}>
                 <Link to={`/admin/employees/${u.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
@@ -117,6 +136,7 @@ export default function Overview() {
         </Card>
         <Card title="Live activity" subtitle="Latest employee interactions" pad={false}>
           <ul className="max-h-[22rem] divide-y divide-slate-100 overflow-y-auto">
+            {d.recent.length === 0 && <li className="px-5 py-8 text-center text-sm text-slate-500">No activity yet. Launch a campaign to see responses here.</li>}
             {d.recent.map((e, i) => {
               const m = EVENT[e.type];
               return (
@@ -130,7 +150,7 @@ export default function Overview() {
           </ul>
         </Card>
       </div>
-      <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-400"><Users size={12} /> {d.totals.employees} employees · {d.totals.campaigns} campaigns · {d.totals.simulations_sent} simulations delivered. Industry baseline is vendor-reported (KnowBe4 PIB) and indicative only.</p>
+      <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-400"><Users size={12} /> {d.totals.employees} employees · {d.totals.campaigns} campaigns · {d.totals.simulations_sent} simulations delivered. The industry reference click rate is a published vendor figure and indicative only; every other number on this page comes from this database.</p>
     </>
   );
 }

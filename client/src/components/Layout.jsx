@@ -18,14 +18,14 @@ const NAV = {
     { to: '/admin/departments', label: 'Department Analytics', icon: Building2 },
     { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
     { to: '/admin/evaluation', label: 'Project Evaluation', icon: FlaskConical },
-    { to: '/admin/analyzer', label: 'Email Analyzer', icon: ScanSearch },
+    { to: '/admin/analyzer', label: 'Red-Flag Practice Lab', icon: ScanSearch },
   ],
   employee: [
     { to: '/app', label: 'My Dashboard', icon: LayoutDashboard, end: true },
     { to: '/app/inbox', label: 'Inbox', icon: Inbox },
     { to: '/app/training', label: 'Training', icon: GraduationCap },
     { to: '/app/leaderboard', label: 'Leaderboard', icon: Trophy },
-    { to: '/app/analyzer', label: 'Check an Email', icon: ScanSearch },
+    { to: '/app/analyzer', label: 'Practice Lab', icon: ScanSearch },
   ],
 };
 

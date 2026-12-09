@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { all, get, run, tx, nowIso } from '../db.js';
+import { all, get, run, tx, nowIso, parseJson } from '../db.js';
+import { WEAKNESSES } from './profile.js';
 import { recommendLevels, LEVELS } from './adaptive.js';
 
 export const newToken = () => crypto.randomBytes(12).toString('base64url');
@@ -40,6 +41,9 @@ export function assignTraining(userId, slug, reason, at = nowIso()) {
 }
 
 export function campaignTargets(c) {
+  const ids = parseJson(c.target_user_ids, null);
+  if (Array.isArray(ids) && ids.length)
+    return all(`SELECT id FROM users WHERE role='employee' AND id IN (${ids.map(() => '?').join(',')})`, ...ids);
   return c.target_department
     ? all("SELECT id FROM users WHERE role='employee' AND department = ?", c.target_department)
     : all("SELECT id FROM users WHERE role='employee'");
@@ -91,13 +95,15 @@ export function recordAction(email, type, at = nowIso(), meta = null) {
 
   const c = email.campaign_id ? get('SELECT auto_assign_training FROM campaigns WHERE id=?', email.campaign_id) : null;
   if (email.is_phish && (type === 'clicked' || type === 'submitted') && (c?.auto_assign_training ?? 1)) {
-    const tpl = get('SELECT category, name FROM templates WHERE id=?', email.template_id);
-    const slug = CATEGORY_MODULE[tpl?.category] || 'phishing-101';
+    const tpl = get('SELECT category, name, tags FROM templates WHERE id=?', email.template_id);
+    const tags = parseJson(tpl?.tags, []);
+    // The first tag is the lure's main trick; fall back to the category when a custom template has no tags.
+    const primary = type === 'submitted' ? 'credentials' : tags[0];
+    const slug = WEAKNESSES[primary]?.module || CATEGORY_MODULE[tpl?.category] || 'phishing-101';
     assignTraining(email.user_id, slug, `Auto-assigned after ${type === 'submitted' ? 'submitting data on' : 'clicking'} "${tpl?.name}"`, at);
-    assignTraining(email.user_id, 'phishing-101', 'Core refresher after a simulation failure', at);
-    // Repeated failures: add the beginner URL module too (adaptive remediation).
+    // Repeated failures: add the beginner fundamentals module (adaptive remediation).
     const fails = get('SELECT COUNT(*) n FROM emails WHERE user_id=? AND is_phish=1 AND clicked_at IS NOT NULL', email.user_id).n;
-    if (fails >= 2) assignTraining(email.user_id, 'url-forensics', `Extra beginner practice after ${fails} simulation failures`, at);
+    if (fails >= 2) assignTraining(email.user_id, 'phishing-101', `Extra beginner training after ${fails} simulation failures`, at);
   }
   return get('SELECT * FROM emails WHERE id=?', email.id);
 }

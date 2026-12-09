@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import { get } from '../db.js';
+import { get, run } from '../db.js';
 
 // No hard-coded secret. Production refuses to start without JWT_SECRET; in development a
 // random per-process secret is generated (sessions end when the server restarts).
@@ -41,5 +41,6 @@ export function requireAuth(req, res, next) {
 export const requireRole = (role) => (req, res, next) => {
   if (req.user?.role === role) return next();
   console.warn(`[security] forbidden: user ${req.user?.id} (${req.user?.role}) -> ${req.method} ${req.originalUrl}`);
+  try { run('INSERT INTO audit_log (actor_id, action, detail) VALUES (?,?,?)', req.user?.id ?? null, 'access.denied', JSON.stringify({ path: `${req.method} ${req.originalUrl}`.slice(0, 200) })); } catch { /* logging must never break the request */ }
   res.status(403).json({ error: 'Forbidden' });
 };

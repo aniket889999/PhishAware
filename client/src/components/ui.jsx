@@ -1,9 +1,9 @@
 import clsx from 'clsx';
 import { createContext, useCallback, useContext, useState } from 'react';
 import { Loader2, X, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
-import { Fish, Link as LinkIcon, Briefcase, KeyRound, Paperclip, ShieldAlert, Crosshair, Eye, GraduationCap, Trophy, BookOpen } from 'lucide-react';
+import { Fish, Link as LinkIcon, Briefcase, KeyRound, Paperclip, ShieldAlert, Crosshair, Eye, GraduationCap, Trophy, BookOpen, MailSearch, Brain } from 'lucide-react';
 
-const Icons = { Fish, Link: LinkIcon, Briefcase, KeyRound, Paperclip, ShieldAlert, Crosshair, Eye, GraduationCap, Trophy, BookOpen };
+const Icons = { Fish, Link: LinkIcon, Briefcase, KeyRound, Paperclip, ShieldAlert, Crosshair, Eye, GraduationCap, Trophy, BookOpen, MailSearch, Brain };
 
 export const cx = clsx;
 

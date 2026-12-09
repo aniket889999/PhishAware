@@ -1,98 +1,141 @@
-# PhishAware – Employee Phishing Simulator
+# PhishAware – Employee Phishing Simulation & Adaptive Awareness Training
 
-**Major project · Cybersecurity awareness platform**
+**Third-year EDI project (4 members) · Cybersecurity awareness platform**
 Repository: https://github.com/aniket889999/PhishAware
 
 ## Abstract
-Phishing is one of the most common ways organisations get breached, and it usually succeeds because an employee clicks a fake link or types their password into a fraudulent page. **PhishAware** is a web-based phishing simulation and security-awareness platform. It gives organisations a safe, controlled environment to test and train their employees.
+Phishing is one of the most common ways organisations are breached. It usually succeeds because an employee clicks a fake link or types their password into a fraudulent page.
 
-Administrators launch realistic simulated phishing campaigns. The system tracks how each employee responds (opening, clicking, submitting data, or reporting), and a machine-learning model turns that behaviour into an explainable **risk score**. Employees who fall for a simulation immediately see a "teachable moment" page showing the red flags they missed, and are automatically enrolled in targeted micro-training with quizzes.
+**PhishAware** is a web platform that runs safe, internal phishing simulations and analyses how each employee responds. It then works out *why* that employee is vulnerable and gives them the training that targets that weakness.
+
+- The platform follows one loop: **simulation → behaviour analysis → ML risk assessment → personalised training → performance evaluation → continuous improvement**.
+- PhishAware is a training platform. It is not an email filter, URL scanner, threat detector or antivirus.
 
 ## Problem statement
-- Employees often can't tell real emails from phishing (look-alike domains, urgency, fake login pages).
-- Traditional annual training is passive and doesn't change behaviour.
-- Organisations don't have a measurable view of their "human risk".
+- Employees often cannot tell real emails from phishing (look-alike domains, urgency, fake login pages, impersonated executives).
+- Generic annual training treats everyone the same and does not change behaviour.
+- Organisations lack a measurable, explainable view of their human risk, and of whether training actually helps.
 
 ## Objectives
-1. Simulate real phishing attacks safely, inside the platform.
-2. Measure employee behaviour and calculate per-employee and per-department risk.
-3. Deliver training at the moment of failure to change behaviour.
-4. Give administrators analytics and audit-ready reports.
+1. Simulate realistic phishing attacks safely and only inside the platform.
+2. Track behaviour (opened, clicked, submitted, reported) and compute an explainable risk and awareness score.
+3. Identify each employee's specific weaknesses and recommend the matching training, with a reason.
+4. Measure improvement on a matched cohort, and report it per employee and per department.
+5. Evaluate the ML models honestly and document their limitations.
 
 ## Key features
-**Admin dashboard**
-- Campaign wizard: choose a template, pick an audience, launch.
-- 8 phishing templates (credential harvesting, CEO fraud/BEC, malicious link, malicious attachment) at 3 difficulty levels, plus legitimate decoy emails.
-- Live analytics: phish-prone %, report rate, time-to-report, campaign trends, department risk, activity feed.
-- Employee risk table with explainable factors and bulk training assignment.
-- CSV reports (risk register, campaign performance) and an admin audit log.
-- **Adaptive simulations:** each employee gets a Beginner, Intermediate or Advanced (spear-phishing) lure based on their recent performance. Repeated clickers get extra beginner training.
-- **Pre/post training comparison** on a matched cohort: click, report and submission rates, training completion and risk score.
-- **Department analytics:** comparison, the highest-risk department, training completion, and a monthly click-rate heatmap and trend.
-- **Project evaluation dashboard:** dataset, algorithms, precision, recall, F1, ROC-AUC, confusion matrices, ROC curves, test results, limitations and future scope.
+**Admin console**
+- **Campaign wizard:**
+  - 16 phishing scenarios at 3 difficulty levels, plus 6 legitimate decoys.
+  - Scenarios include fake password reset, account verification, suspension, invoice, CEO impersonation, job offer, attachment, prize, and spear-phishing.
+  - Filter by difficulty, preview with red flags, target **all, a department or selected employees**, and use optional adaptive difficulty per employee.
+- **Overview:** every KPI comes from the database:
+  - employees, active and completed campaigns
+  - average awareness, high-risk employees
+  - click, report and submission rates, training completion
+  - awareness over time and department risk distribution
+- **Employee profile:** risk factors, strengths, weaknesses, recommended training with reasons, history; admins can edit details.
+- **Training needs:** which employees need which module and why, with one-click assignment.
+- **Analytics:** pre/post comparison on a matched cohort, department analytics with a heatmap, and a project evaluation dashboard.
+- **Reports:** five CSV exports and an audit log (logins, failed logins, denied access, campaign, employee and training actions).
 
-**Employee dashboard**
-- Simulated mail inbox with a **Report Phish** button.
-- Personal risk gauge showing what drives the score, plus an **awareness score** and its history over time.
-- The current simulation level and the reason for it.
-- 6 training modules with graded quizzes (70% to pass).
-- Points, badges and leaderboards (individual and department).
-- **Email Analyzer:** paste any email to get an ML phishing probability with explainable indicators (sender domain, urgency, links, sensitive-information requests). It is labelled as a prediction, not a confirmed verdict.
+**Employee portal**
+- A simulated inbox with a Report Phish button; a teachable-moment page after a click.
+- A dashboard showing:
+  - awareness and risk score, an improvement chart and the simulation level
+  - **recommended training with the reason**, strengths and areas to improve
+  - an explanation of each mistake, completed modules with scores, points, badges and tips
+- **Eight modules:**
+  1. Introduction to Phishing
+  2. Identifying Suspicious Emails
+  3. Password Security and MFA
+  4. Social Engineering Awareness
+  5. Suspicious Links and Fake Websites
+  6. Dangerous Attachments
+  7. Business Email Compromise
+  8. Safe Browsing and Reporting Practices
+
+  Each has objectives, a lesson, an example, warning signs and a server-graded quiz (70% to pass).
+- **Red-Flag Practice Lab:** a learning aid that highlights red flags in example emails. It is not a scanner.
+
+## Adaptive training (the core contribution)
+Every scenario is tagged with the weaknesses it tests: links, sender, urgency, authority, attachments or credentials. A missing report counts as a reporting weakness.
+
+- An employee's own results decide which tags are weaknesses and which are strengths.
+- Each weakness maps to one module, which is recommended with a reason, e.g. "Clicked 2 of 3 simulations that tested this".
+- Passing that module marks the weakness as addressed and lowers the risk score. A new failure re-opens it.
+- The exact rules are in `docs/SCORING.md`.
 
 ## Technology stack
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, Tailwind CSS v4 (Untitled UI design system), Recharts |
-| Backend | Node.js, Express.js, JWT auth, bcrypt, Helmet, rate limiting |
-| Database | SQLite (Node built-in `node:sqlite`) |
-| Machine learning | Python, Flask, scikit-learn, pandas |
+| Frontend | React 18, Vite 5, Tailwind CSS v4, Recharts, lucide-react |
+| Backend | Node.js 22.9+, Express 5, JWT, bcrypt, helmet, express-rate-limit |
+| Database | SQLite (Node built-in `node:sqlite`) with additive migrations |
+| Machine learning | Python 3.10+, Flask, scikit-learn, pandas, numpy |
 
-## Machine learning
-- **Email phishing classifier:** TF-IDF (word 1–2 grams) + logistic regression.
-  - Held-out synthetic test set: accuracy 96.4%, precision 95.4%, recall 97.5%, F1 0.96, ROC-AUC 0.97.
-  - **Separate hand-written external test set:** accuracy 88%, precision 81%, recall 100%, ROC-AUC 0.99.
-  - The drop on the external set is reported honestly as a generalisation limit.
-- **Employee risk model:** logistic regression on behavioural features (open, click, submit, report and false-report rates; training completion; quiz average). It outputs a 0–100 score plus each factor's contribution. If the ML service is unavailable, a rule-based model takes over.
-- Both models are trained on generated (synthetic) data. They can be retrained on a real phishing-email corpus.
+## Machine learning (all figures from `ml/models/metrics.json`)
+**Email classifier (Practice Lab):** TF-IDF + Logistic Regression, compared with Multinomial Naive Bayes and Random Forest on the same split.
 
-## System workflow
-Admin creates campaign → simulation delivered to inboxes → employee reports or clicks → teachable-moment page → training auto-assigned → ML risk score updated → admin reviews analytics → next targeted campaign.
-(See `WORKFLOW.md` for the detailed steps and diagrams.)
+| Model | Synthetic test accuracy / F1 | External (50 hand-written) accuracy / F1 |
+|---|---|---|
+| Logistic Regression (deployed) | 96.4% / 96.4% | 88.0% / 89.3% |
+| Multinomial Naive Bayes | 87.3% / 85.9% | 90.0% / 90.6% |
+| Random Forest | 95.5% / 95.5% | 82.0% / 80.0% |
+
+**Employee risk model:**
+- Logistic Regression on 8 behavioural features, including recent click rate.
+- **Target:** clicks at least one of the next 2 simulations. **Score:** 100 × probability.
+- **Test results:** accuracy 69.4%, F1 0.46, ROC-AUC 0.695, on synthetic employees.
+- A documented rule-based fallback is used if the ML service is offline.
+- A predicted-vs-observed back-test on the demo database is shown on the evaluation page. It is near chance level (≈ 0.5 AUC), because the demo behaviour is randomly generated. It is reported as is.
+
+**Data honesty:**
+- Training data is synthetic and the external set is hand-written; both are labelled in the UI.
+- No public corpus is bundled. One can be dropped in as `ml/data/emails.csv`.
 
 ## Security & ethics
-- Simulations go to the in-app inbox only; no real email is sent.
-- Simulated login pages **never read or store what the user types**. An automated test checks this.
-- Secrets come from environment variables, with no default JWT secret.
-- Passwords are hashed with bcrypt. Sessions use JWT (HS256).
-- Strict role-based access control with logging of forbidden attempts.
-- Schema validation on every write endpoint; a CORS allow-list; rate-limited login.
-- Helmet with a strict CSP; parameterised SQL; central error handling with request IDs; an audit log.
-- All brands in the templates are fictional.
+- In-app delivery only, so no real email is sent. All brands are fictional.
+- Simulated login pages never read or store typed input (automated test).
+- No default JWT secret; bcrypt passwords; role-based access with denied attempts audited.
+- Schema validation; parameterised SQL; CORS allow-list; helmet CSP; rate-limited login; CSV injection guard.
+- Employees see only their own data; scores guide training, not discipline.
 
 ## Testing
-14 automated API integration tests, all passing. They cover:
-- authentication and role-based access
-- input validation
-- hiding the phishing verdict until the user acts
-- the guarantee that typed credentials are never stored
-- the campaign lifecycle and adaptive level assignment
-- spear-phishing personalisation
-- the pre/post comparison, department analytics and the evaluation dashboard
-- the awareness history, the ML fallback, quiz grading and the email analyzer
+- `npm test` runs **23 API integration tests** (throwaway database, ML offline so the fallback is exercised) and **8 Python ML unit tests**. All pass.
+- The app was also checked end to end in a browser, on a fresh database and on an upgraded database from the previous version.
 
-Results are exported as JUnit XML and shown on the Project Evaluation page.
-
-## How to run
-Requirements: Node.js 22.5+ and Python 3.10+.
-```bash
-npm install
-npm run setup      # installs dependencies and trains the ML models
-npm run dev        # opens http://localhost:5173
+## How to run (Windows 11 PowerShell)
+```powershell
+npm run setup
+Copy-Item .env.example .env
+node -e "console.log('JWT_SECRET=' + require('crypto').randomBytes(32).toString('hex'))" | Add-Content .env
+npm run dev        # then open http://localhost:5173
 ```
-Demo logins: **admin@acme-corp.com / Admin@123** · **aarav.sharma@acme-corp.com / Password@123**
+Demo logins: **admin@acme-corp.com / Admin@123** · **aarav.sharma@acme-corp.com / Password@123**. See `README.md` for prerequisites and troubleshooting, and `docs/DEMO_GUIDE.md` for the presentation script.
 
 ## Expected outcome
-A security-aware workforce whose click rate falls over time while its report rate rises. The seeded demo data illustrates this: for the same 24 employees, the click rate falls from 37.5% to 4.2% and the report rate rises from 0% to 50% between the baseline and the latest campaign. This demo data is synthetic, not measured results.
+A workforce whose click rate falls and report rate rises over time, with training aimed at each person's actual weakness.
 
-## Future scope
-Real SMTP delivery, Outlook/Gmail report-button add-ins, Azure AD / Google Workspace sync and SSO, SMS (smishing) and voice (vishing) simulations, AI-generated templates, randomised control groups to measure training impact causally, training on public phishing corpora, and transformer models with SHAP explanations.
+On the seeded demo data, the same 24 employees compare as follows between the baseline and the latest completed campaign:
+
+| Measure | Baseline | Latest campaign |
+|---|---|---|
+| Click rate | 37.5% | 4.2% |
+| Report rate | 0% | 45.8% |
+
+These are demo data, not measured results.
+
+## Limitations and future scope
+**Limitations**
+- Synthetic training data and a small external set.
+- The risk model has not been validated on real employees.
+- The comparison is observational.
+- The in-app inbox does not reproduce real mail-client cues.
+- SQLite suits a single-server deployment.
+
+**Future scope**
+- SSO and directory sync.
+- Retraining on a public corpus and on consented real outcomes.
+- Randomised control groups.
+- Scheduled recurring campaigns.

@@ -5,6 +5,7 @@ import { scoreUsers, riskHistory } from '../lib/risk.js';
 import { funnel, trainingSummary } from '../lib/stats.js';
 import { recordAction, personalize } from '../lib/sim.js';
 import { recommendLevels, LEVELS } from '../lib/adaptive.js';
+import { profileFor } from '../lib/profile.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -39,6 +40,7 @@ r.get('/dashboard', async (req, res) => {
     risk,
     awareness: risk.level === 'Unassessed' ? null : 100 - risk.score,
     awareness_history: await riskHistory(req.user.id),
+    profile: profileFor(req.user.id),
     simulation: (({ level, reason }) => ({ level, reason, description: LEVELS[level].description }))(recommendLevels([req.user.id]).get(req.user.id)),
     stats: mine,
     org: { click_rate: orgFunnel.click_rate, report_rate: orgFunnel.report_rate },
@@ -48,9 +50,11 @@ r.get('/dashboard', async (req, res) => {
     assigned: all(`SELECT m.slug, m.title, m.duration_min, m.icon, p.status, p.assigned_reason FROM progress p JOIN modules m ON m.id=p.module_id
                    WHERE p.user_id=? AND p.status != 'completed' ORDER BY p.assigned_at DESC`, req.user.id),
     unread: get('SELECT COUNT(*) n FROM emails WHERE user_id=? AND opened_at IS NULL AND deleted_at IS NULL AND reported_at IS NULL', req.user.id).n,
-    history: all(`SELECT e.sent_at, e.clicked_at, e.submitted_at, e.reported_at, t.name, t.category FROM emails e JOIN templates t ON t.id=e.template_id
+    // Only the employee's own results. A clicked simulation links to its lesson (red flags + why it was risky).
+    history: all(`SELECT e.sent_at, e.clicked_at, e.submitted_at, e.reported_at, t.name, t.category, t.red_flags FROM emails e JOIN templates t ON t.id=e.template_id
                   JOIN campaigns c ON c.id=e.campaign_id WHERE e.user_id=? AND e.is_phish=1 AND (c.status='completed' OR e.clicked_at IS NOT NULL OR e.reported_at IS NOT NULL)
-                  ORDER BY e.sent_at DESC LIMIT 8`, req.user.id),
+                  ORDER BY e.sent_at DESC LIMIT 8`, req.user.id).map(({ red_flags, ...h }) => ({
+      ...h, red_flags: h.clicked_at ? parseJson(red_flags, []) : [] })),
   });
 });
 
@@ -117,7 +121,7 @@ r.post('/inbox/:id/delete', (req, res) => {
 // ---------- Training ----------
 r.get('/training', (req, res) => {
   res.json(all(`SELECT m.slug, m.title, m.summary, m.level, m.duration_min, m.icon, p.status, p.score, p.assigned_reason, p.completed_at
-                FROM modules m LEFT JOIN progress p ON p.module_id=m.id AND p.user_id=? ORDER BY (p.status IS NULL), p.status='completed', m.id`, req.user.id));
+                FROM modules m LEFT JOIN progress p ON p.module_id=m.id AND p.user_id=? ORDER BY m.position, m.id`, req.user.id));
 });
 
 r.get('/training/:slug', (req, res) => {
@@ -127,7 +131,7 @@ r.get('/training/:slug', (req, res) => {
   if (!p) run("INSERT INTO progress (user_id, module_id, status, assigned_reason) VALUES (?,?, 'in_progress', 'Self-enrolled')", req.user.id, m.id);
   else if (p.status === 'assigned') run("UPDATE progress SET status='in_progress' WHERE user_id=? AND module_id=?", req.user.id, m.id);
   const quiz = parseJson(m.quiz, []).map(({ q, options }) => ({ q, options }));
-  res.json({ ...m, sections: parseJson(m.sections, []), quiz, progress: get('SELECT * FROM progress WHERE user_id=? AND module_id=?', req.user.id, m.id) });
+  res.json({ ...m, sections: parseJson(m.sections, []), objectives: parseJson(m.objectives, []), warning_signs: parseJson(m.warning_signs, []), quiz, progress: get('SELECT * FROM progress WHERE user_id=? AND module_id=?', req.user.id, m.id) });
 });
 
 r.post('/training/:slug/quiz', (req, res) => {
