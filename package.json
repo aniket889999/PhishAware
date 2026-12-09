@@ -5,6 +5,7 @@
   "description": "Employee phishing simulation & security-awareness platform (React + Express + SQLite + Python ML)",
   "scripts": {
     "setup": "node scripts/check-node.mjs && npm install && npm --prefix server install && npm --prefix client install && node scripts/py.mjs -m pip install -r ml/requirements.txt && node scripts/py.mjs ml/train.py",
+    "doctor": "node scripts/doctor.mjs",
     "dev": "concurrently -n api,web,ml -c blue,magenta,green \"npm --prefix server run dev\" \"npm --prefix client run dev\" \"node scripts/py.mjs ml/app.py\"",
     "build": "npm --prefix client run build",
     "start": "concurrently -n api,ml \"npm --prefix server start\" \"node scripts/py.mjs ml/app.py\"",

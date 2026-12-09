@@ -111,6 +111,7 @@ All 24 demo employees use `Password@123` (for example `riya.verma@acme-corp.com`
 ### Everyday commands
 | Command | Purpose |
 |---|---|
+| `npm run doctor` | Check Node, Python, packages, models, `.env` and ports, with a fix for each problem |
 | `npm run dev` | API + web + ML with auto-reload |
 | `npm run seed` | Reset the demo database (deletes all local data) |
 | `npm run train` | Retrain the ML models and rewrite `ml/models/metrics.json` |
