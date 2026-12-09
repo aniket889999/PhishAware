@@ -102,7 +102,7 @@ Every scenario is tagged with the weaknesses it tests: links, sender, urgency, a
 - Employees see only their own data; scores guide training, not discipline.
 
 ## Testing
-- `npm test` runs **23 API integration tests** (throwaway database, ML offline so the fallback is exercised) and **8 Python ML unit tests**. All pass.
+- `npm test` runs **24 API integration tests** (throwaway database, ML offline so the fallback is exercised) and **8 Python ML unit tests**. All pass.
 - The app was also checked end to end in a browser, on a fresh database and on an upgraded database from the previous version.
 
 ## How to run (Windows 11 PowerShell)

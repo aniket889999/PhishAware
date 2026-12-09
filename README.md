@@ -266,7 +266,7 @@ Logistic Regression is deployed because each word's weight can be shown to the l
 
 ```powershell
 npm test            # runs both suites below
-npm run test:api    # 23 API integration tests (Node test runner, throwaway database, ML offline → tests the fallback)
+npm run test:api    # 24 API integration tests (Node test runner, throwaway database, ML offline → tests the fallback)
 npm run test:ml     # 8 ML unit tests (Python unittest)
 ```
 
@@ -276,7 +276,7 @@ npm run test:ml     # 8 ML unit tests (Python unittest)
 - the campaign lifecycle, **individual targeting**, adaptive levels and spear-phishing personalisation
 - **8 modules with server-side grading and no completion without passing**
 - **weakness-based recommendations**, assigning recommended training (idempotent)
-- **all CSV reports**, **audit of employee edits and denied access**
+- **all CSV reports** and their **formula-injection guard**, **audit of employee edits and denied access**
 - overview KPIs, the comparison and the back-test
 
 **ML tests cover:**

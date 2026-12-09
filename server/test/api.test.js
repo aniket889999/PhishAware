@@ -262,3 +262,14 @@ test('overview KPIs and risk back-test come from the database', async () => {
   if (ev.backtest.available) for (const k of ['accuracy', 'recall', 'roc_auc']) assert.ok(ev.backtest[k] >= 0 && ev.backtest[k] <= 1, k);
   else assert.ok(ev.backtest.reason);
 });
+
+test('CSV exports neutralise spreadsheet formula injection', async () => {
+  const t = await login('admin@acme-corp.com', 'Admin@123');
+  const id = (await j('/admin/employees', { token: t })).body.at(-1).id;
+  const evil = '=HYPERLINK("http://evil.example","x")';
+  assert.equal((await j(`/admin/employees/${id}`, { method: 'PATCH', token: t, body: { title: evil } })).status, 200);
+  const text = await (await fetch(B + '/admin/reports/employees.csv', { headers: { Authorization: `Bearer ${t}` } })).text();
+  assert.ok(!text.split('\n').some((line) => line.split(',').some((cell) => cell.startsWith('=') || cell.startsWith('"='))),
+    'no cell may start with a formula character');
+  assert.ok(text.includes(`"'=HYPERLINK(""http://evil.example""`), 'the value is kept but prefixed with an apostrophe');
+});
